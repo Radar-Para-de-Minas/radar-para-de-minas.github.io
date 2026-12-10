@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Radar de Pará de Minas — o que cada vereador faz</title>
+<meta name="description" content="Presença, propostas e votos dos vereadores de Pará de Minas-MG, só com dados oficiais da Câmara (SAPL).">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>Radar de Pará de Minas</h1>
+  <p class="sub">O que cada vereador faz: presença nas sessões, propostas apresentadas e como votou.
+  Só dados oficiais da Câmara Municipal, sem nota e sem opinião.</p>
+  <p class="meta" id="meta"></p>
+  <nav>
+    <a href="#vereadores">Vereadores</a>
+    <a href="#busca">Buscar bairro ou rua</a>
+    <a href="#repetidos">Pedidos que voltam</a>
+    <a href="#como">Como os números são feitos</a>
+  </nav>
+</header>
+
+<main>
+  <section id="vereadores">
+    <h2>Vereadores (legislatura atual)</h2>
+    <p>Toque num nome para ver presença, propostas e votos. A mesma régua vale para todos.</p>
+    <div id="lista-vereadores" class="grid"></div>
+  </section>
+
+  <section id="ficha" hidden>
+    <button id="voltar" type="button">← Voltar para a lista</button>
+    <div id="ficha-conteudo"></div>
+  </section>
+
+  <section id="busca">
+    <h2>Buscar por bairro ou rua</h2>
+    <p>Digite o nome do bairro ou da rua e veja tudo o que foi pedido para lá e por quem.
+    A busca lê o texto oficial de cada proposta.</p>
+    <div class="busca-box">
+      <input id="q" type="search" placeholder="Ex.: Recanto da Lagoa, rua Sabará…" autocomplete="off">
+      <button id="buscar" type="button">Buscar</button>
+    </div>
+    <div id="resultado-busca"></div>
+  </section>
+
+  <section id="repetidos">
+    <h2>Problemas que não somem</h2>
+    <p>Pedidos do mesmo tipo, para o mesmo lugar, apresentados várias vezes.
+    <strong>Pedido repetido não prova que a Prefeitura ignorou</strong> — pode ter sido atendido e o problema ter voltado,
+    ou o pedido pode ter sido feito de novo por outro motivo. Confira cada proposta na fonte oficial.</p>
+    <div id="lista-repetidos"></div>
+  </section>
+
+  <section id="como">
+    <h2>Como os números são feitos</h2>
+    <div id="metodologia"></div>
+    <h3>Achou um erro?</h3>
+    <p>Se algum número aqui estiver errado, envie uma correção pelo
+    <a href="https://docs.google.com/forms/d/e/1FAIpQLSectAnF0lYVy_KZH2ZEz4064XP4bVaYxPEwPz02M80bzl0PQQ/viewform" target="_blank" rel="noopener">formulário próprio do Radar</a>,
+    indicando o vereador, o dado e a fonte que mostra a divergência.
+    Você pode enviar sem se identificar; o e-mail para retorno é opcional.
+    Erro confirmado é corrigido e a correção fica registrada. A fonte oficial de cada número está no link
+    “fonte oficial” ao lado dele.</p>
+  </section>
+</main>
+
+<footer>
+  <p>Fonte de todos os dados: Sistema de Apoio ao Processo Legislativo (SAPL) da
+  Câmara Municipal de Pará de Minas-MG. Este site não é da Câmara nem da Prefeitura.</p>
+</footer>
+<script src="app.js"></script>
+</body>
+</html>

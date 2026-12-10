@@ -1,0 +1,33 @@
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:#fff;color:#1a1a1a;line-height:1.5}
+header,main,footer{max-width:900px;margin:0 auto;padding:16px}
+header{border-bottom:3px solid #14532d}
+h1{margin:8px 0 4px;font-size:1.9rem;color:#14532d}
+.sub{margin:4px 0;font-size:1.05rem}
+.meta{color:#555;font-size:.9rem}
+nav{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+nav a{background:#eef6f0;color:#14532d;text-decoration:none;padding:8px 12px;border-radius:999px;font-weight:600}
+h2{color:#14532d;margin-top:32px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px}
+.card{border:1px solid #ddd;border-radius:12px;padding:14px;text-align:left;background:#fff;cursor:pointer;font:inherit;width:100%}
+.card:hover{border-color:#14532d}
+.card .nome{font-weight:700;font-size:1.05rem}
+.card .partido{color:#555}
+.nums{display:flex;gap:14px;flex-wrap:wrap;margin-top:8px;font-size:.92rem}
+.nums b{display:block;font-size:1.15rem}
+button{font:inherit}
+#voltar{background:none;border:1px solid #14532d;color:#14532d;border-radius:8px;padding:8px 14px;cursor:pointer}
+.fonte{font-size:.82rem;color:#14532d}
+details{border:1px solid #e2e2e2;border-radius:10px;padding:10px 14px;margin:8px 0}
+summary{cursor:pointer;font-weight:600}
+.prop{border-top:1px solid #eee;padding:10px 0}
+.prop .titulo{font-weight:600}
+.prop .data{color:#555;font-size:.88rem}
+.prop p{margin:4px 0}
+.busca-box{display:flex;gap:8px}
+.busca-box input{flex:1;padding:12px;font-size:1rem;border:1px solid #bbb;border-radius:10px;min-width:0}
+.busca-box button{background:#14532d;color:#fff;border:0;border-radius:10px;padding:12px 18px;cursor:pointer;font-weight:600}
+.rep{border:1px solid #e2e2e2;border-radius:10px;padding:12px 14px;margin:8px 0}
+footer{color:#555;font-size:.9rem;border-top:1px solid #ddd;margin-top:40px}
+table{border-collapse:collapse;width:100%;margin:8px 0}
+td,th{border-bottom:1px solid #eee;padding:6px 8px;text-align:left}
