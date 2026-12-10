@@ -1,0 +1,57 @@
+name: Atualizar e publicar o Radar
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    # 08:17 UTC = 05:17 em Brasília
+    - cron: "17 8 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  atualizar-e-publicar:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Baixar o repositório
+        uses: actions/checkout@v6
+
+      - name: Guardar a versão anterior para a trava
+        run: cp site/data.json /tmp/data-anterior.json
+
+      - name: Coletar dados oficiais do SAPL
+        run: python3 scripts/coletar.py
+
+      - name: Processar e classificar
+        run: python3 scripts/processar.py
+
+      - name: Validar antes de publicar
+        run: >-
+          python3 scripts/validar.py
+          --anterior /tmp/data-anterior.json
+          --novo site/data.json
+
+      - name: Configurar o GitHub Pages
+        uses: actions/configure-pages@v5
+        with:
+          enablement: true
+
+      - name: Preparar os arquivos do site
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: site
+
+      - name: Publicar
+        id: deployment
+        uses: actions/deploy-pages@v4
