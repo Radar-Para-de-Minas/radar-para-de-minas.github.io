@@ -21,9 +21,13 @@ def main():
         "__RADAR_DATA__": json.loads(ler("data.json")),
         "__RADAR_SESSOES__": json.loads(ler("sessoes.json")),
         "__RADAR_AGENDA__": json.loads(ler("agenda.json")),
+        "__RADAR_MATERIAS__": json.loads(ler("materias.json")),
+        "__RADAR_DETALHE_2025__": json.loads(ler("materias-detalhe-2025.json")),
+        "__RADAR_DETALHE_2026__": json.loads(ler("materias-detalhe-2026.json")),
+        "__RADAR_SAPL__": json.loads(ler("sapl.json")),
     }
     embutido = "<script>window." + ";window.".join(
-        f"{k}={json.dumps(v, ensure_ascii=False)}" for k, v in dados.items()) + ";</script>"
+        f"{k}={json.dumps(v, ensure_ascii=False).replace(chr(60)+'/script', chr(60)+'\\\\/script')}" for k, v in dados.items()) + ";</script>"
     html = html.replace('<link rel="stylesheet" href="style.css">',
                         "<style>\n" + ler("style.css") + "\n</style>")
     html = html.replace('<script src="app.js"></script>',

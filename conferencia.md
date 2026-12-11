@@ -138,3 +138,48 @@ sessão a sessão (178 requisições) e de comissões (6).
   1.062, registros 996) e o site foi testado localmente (lista,
   detalhe das sessões 365/361, agenda, ficha, atividade, busca por
   bairro/rua e pedidos repetidos). Nada foi publicado nesta etapa.
+
+## Dados vivos e SAPL por dentro — 2026-12-11
+
+Coleta completa em 2026-12-11 (570 requisições), processamento e
+validação locais aprovados contra a versão anterior. Nada publicado
+nesta etapa.
+
+- **Matérias:** 4.660 de 2025-2026 (1.332 sem vereador como autor,
+  135 do Executivo Municipal), 3.063 registros de tramitação desde
+  2025, 748 documentos acessórios, 2.673 com texto integral,
+  614 pareceres-matéria ligados por referência única na ementa
+  (vínculo inferido e marcado) e 151 sem vínculo confiável.
+- **Situação:** derivada do último registro de tramitação (3.061
+  matérias), da última votação em sessão (568) ou sem registro
+  (1.031). O campo de resultado da matéria vem vazio do SAPL e o
+  status oficial "aguardando resposta do Executivo" não é usado
+  desde 2025: os 2.523 requerimentos marcados são inferência nossa
+  (aprovado + encaminhado a órgão do Executivo + sem registro
+  posterior), com ressalva visível de que resposta fora do sistema
+  não aparece.
+- **Projeto do Executivo conferido de ponta a ponta:** PLO 110/2026
+  (matéria 25306) — API confirma 0 tramitações, 2 documentos
+  acessórios e 2 itens de pauta; o Radar mostra situação pela última
+  votação (aprovado 16×0 duas vezes em 09/12/2026), 2 documentos
+  acessórios, 3 pareceres-matéria ligados pela ementa e votos
+  nominais por item. Bate com a API.
+- **Requerimento aguardando (inferido):** REQ 1025/2026 (matéria
+  25340), aprovado e encaminhado à SMGP em 01/12/2026, 10 dias sem
+  novo registro na conferência.
+- **Perfil conferido:** Camila Mão Amiga — foto oficial, gabinete
+  206, profissão, escolaridade, locais de atuação, biografia,
+  1.483 votos recebidos e filiação PSDB desde 2025. Sem telefone
+  nem e-mail em nenhum JSON publicado (conferido por busca).
+- **Bancadas/bloco/comissões:** 3 bancadas da legislatura (PL, PSDB,
+  REPUBLICANOS) e bloco Partidos da Minoria, lideranças só como
+  texto de 2025 na descrição; finalidade/local/periodicidade das
+  comissões exibidos como cadastrados, com "não informado" quando
+  vazio.
+- **SAPL por dentro (contadores de 11/12/2026):** audiências 1
+  registro (13/02/2018, 3.223 dias), leis ordinárias/complementares
+  desde 2022: 0, normas desde 2025: 6 atos da Mesa, oradores 27
+  registros históricos (último 18/04/2022), frentes/correspondências/
+  ocorrências/considerações/retiradas/parecer/relatoria estruturados:
+  0, expediente na legislatura: 0, atas 85/89 (sessões 362-365 sem
+  ata). Comentário confinado à seção, sem alvo pessoal.

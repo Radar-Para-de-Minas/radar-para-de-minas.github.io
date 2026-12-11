@@ -58,3 +58,16 @@ td,th{border-bottom:1px solid #eee;padding:6px 8px;text-align:left}
 h3{color:#14532d}
 .busca-box select,.busca-box input[type=date]{padding:12px;font-size:1rem;border:1px solid #bbb;border-radius:10px;background:#fff}
 #at-mais{background:none;border:1px solid #14532d;color:#14532d;border-radius:8px;padding:8px 14px;cursor:pointer;margin:8px 0}
+
+.badge-comentario{background:#fdf2f8;color:#9d174d;border:1px solid #f3c6dd}
+.badge-inferido{background:#fff6e5;color:#8a5a00;border:1px solid #ecd9a8}
+.perfil{display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start}
+.perfil img{width:120px;height:140px;object-fit:cover;border-radius:12px;border:1px solid #ddd}
+.perfil dl{margin:0}
+.perfil dt{font-weight:700;color:#14532d}
+.perfil dd{margin:0 0 6px}
+#voltar-materias,#mat-mais{background:none;border:1px solid #14532d;color:#14532d;border-radius:8px;padding:8px 14px;cursor:pointer;margin:8px 0}
+.linha-tempo{border-left:3px solid #bcd8c4;margin:12px 0 12px 6px;padding-left:16px}
+.linha-tempo .evento{margin:10px 0}
+.sapl-card{border:1px solid #f3c6dd;background:#fffafd;border-radius:12px;padding:12px 14px;margin:10px 0}
+.sapl-card .titulo{font-weight:700}

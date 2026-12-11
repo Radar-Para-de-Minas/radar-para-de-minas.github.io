@@ -50,6 +50,8 @@ def main():
     parser.add_argument("--novo", required=True)
     parser.add_argument("--anterior-sessoes")
     parser.add_argument("--novo-sessoes")
+    parser.add_argument("--anterior-materias")
+    parser.add_argument("--novo-materias")
     args = parser.parse_args()
 
     anterior = load(args.anterior)
@@ -111,6 +113,31 @@ def main():
                 if ns["atas_publicadas"] < as_["atas_publicadas"]:
                     print(f"aviso: atas publicadas caíram de {as_['atas_publicadas']} "
                           f"para {ns['atas_publicadas']} (não bloqueia)")
+
+    # Matérias da Câmara: pisos e queda máxima. Módulo vazio/parado do
+    # SAPL (sapl.json) NÃO bloqueia: é justamente o que a seção mostra.
+    materias_path = args.novo_materias or os.path.join(
+        os.path.dirname(os.path.abspath(args.novo)), "materias.json")
+    if os.path.exists(materias_path):
+        mm = load(materias_path).get("meta", {})
+        print("materias novo:", mm)
+        if mm.get("total_materias", 0) < 4000:
+            erros.append(f"matérias={mm.get('total_materias')}, abaixo do piso de 4000")
+        if mm.get("tramitacoes", 0) < 2000:
+            erros.append(f"tramitações={mm.get('tramitacoes')}, abaixo do piso de 2000")
+        if mm.get("executivo", 0) < 50:
+            erros.append(f"matérias do Executivo={mm.get('executivo')}, abaixo do piso de 50")
+        if args.anterior_materias and os.path.exists(args.anterior_materias):
+            ma = load(args.anterior_materias).get("meta", {})
+            print("materias anterior:", ma)
+            for campo in ("total_materias", "tramitacoes", "documentos_acessorios"):
+                limite = int(ma.get(campo, 0) * 0.98)
+                if mm.get(campo, 0) < limite:
+                    erros.append(f"{campo} (matérias) caíram de {ma.get(campo)} "
+                                 f"para {mm.get(campo)} (limite mínimo {limite})")
+    sapl_path = os.path.join(os.path.dirname(os.path.abspath(args.novo)), "sapl.json")
+    if os.path.exists(sapl_path):
+        print("sapl novo (não bloqueia):", load(sapl_path).get("meta", {}))
 
     # Agenda (comissões/reuniões): piso simples, se o arquivo existir.
     # Nenhum evento futuro cadastrado NÃO é erro.

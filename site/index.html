@@ -11,15 +11,17 @@
 <header>
   <h1>Radar de Pará de Minas</h1>
   <p class="sub">O que cada vereador faz e o que acontece em cada sessão: presença, propostas,
-  pauta, decisões, votos, atas e vídeos. Só dados oficiais da Câmara Municipal, sem nota e sem opinião.</p>
+  pauta, decisões, votos, atas e vídeos. Dados oficiais da Câmara Municipal, sem nota. A única opinião fica confinada à seção “O SAPL por dentro”.</p>
   <p class="meta" id="meta"></p>
   <nav>
     <a href="#vereadores">Vereadores</a>
     <a href="#sessoes">Sessões</a>
+    <a href="#materias">Matérias da Câmara</a>
     <a href="#agenda">Agenda da Câmara</a>
     <a href="#busca">Buscar bairro ou rua</a>
     <a href="#repetidos">Pedidos que voltam</a>
     <a href="#como">Como os números são feitos</a>
+    <a href="#sapl-por-dentro">O SAPL por dentro</a>
   </nav>
 </header>
 
@@ -47,6 +49,45 @@
   <section id="sessao" hidden>
     <button id="voltar-sessoes" type="button">← Voltar para as sessões</button>
     <div id="sessao-conteudo"></div>
+  </section>
+
+  <section id="materias">
+    <h2>Matérias da Câmara</h2>
+    <p>Todas as matérias de 2025 e 2026, de qualquer autor: vereadores, <strong>Executivo Municipal</strong>,
+    comissões, Mesa, Procuradoria e órgãos. Projetos do Executivo ficam aqui, separados da produção
+    individual dos vereadores, com tramitação, pareceres, pautas, placares e votos quando registrados.
+    O Radar atualiza quando o SAPL registra; não prevê decisão futura nem data de votação não publicada.</p>
+    <p class="meta" id="materias-meta">Carregando as matérias…</p>
+    <div class="busca-box" style="flex-wrap:wrap">
+      <input id="mat-q" type="search" placeholder="Buscar na ementa, título ou autor…" autocomplete="off">
+      <select id="mat-categoria" aria-label="Autor">
+        <option value="">Todos os autores</option>
+        <option value="executivo">Executivo Municipal</option>
+        <option value="vereador">Vereadores</option>
+        <option value="comissao">Comissões</option>
+        <option value="procuradoria">Procuradoria</option>
+        <option value="mesa">Mesa Diretora</option>
+        <option value="orgao">Órgãos</option>
+        <option value="outros">Outros</option>
+      </select>
+      <select id="mat-ano" aria-label="Ano"><option value="">2025 e 2026</option>
+        <option value="2026">2026</option><option value="2025">2025</option></select>
+      <select id="mat-situacao" aria-label="Situação">
+        <option value="">Todas as situações</option>
+        <option value="aguardando">Requerimentos aguardando resposta do Executivo (inferido)</option>
+        <option value="tramitacao">Com tramitação registrada</option>
+        <option value="votacao">Situação pela última votação</option>
+        <option value="sem_registro">Sem tramitação registrada</option>
+      </select>
+      <select id="mat-tipo" aria-label="Tipo"><option value="">Todos os tipos</option></select>
+    </div>
+    <div id="lista-materias"></div>
+    <button id="mat-mais" type="button" hidden>Mostrar mais</button>
+  </section>
+
+  <section id="materia" hidden>
+    <button id="voltar-materias" type="button">← Voltar para as matérias</button>
+    <div id="materia-conteudo"></div>
   </section>
 
   <section id="agenda">
@@ -88,6 +129,17 @@
     Você pode enviar sem se identificar; o e-mail para retorno é opcional.
     Erro confirmado é corrigido e a correção fica registrada. A fonte oficial de cada número está no link
     “fonte oficial” ao lado dele.</p>
+  </section>
+  <section id="sapl-por-dentro">
+    <h2>O SAPL por dentro: o que está atualizado e o que dorme</h2>
+    <p><span class="badge badge-comentario">comentário do Radar</span>
+    Esta seção é opinião nossa sobre a atualização dos cadastros do SAPL — o sistema oficial de onde
+    saem todos os dados deste site. Os números e datas são contados automaticamente na coleta diária;
+    o comentário é sobre o fato, sem alvo pessoal. Módulo vazio pode ser cadastro não alimentado ou
+    fato que não existe; quando for o caso, o texto diz. Nenhum número das fichas depende desta seção.
+    Se atualizarem o cadastro, o contador muda sozinho e a piada morre — é o desfecho preferido.</p>
+    <p class="meta" id="sapl-meta">Carregando os contadores…</p>
+    <div id="sapl-conteudo"></div>
   </section>
 </main>
 

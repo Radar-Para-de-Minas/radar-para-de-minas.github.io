@@ -13,7 +13,7 @@ Regra de classificação (mesma para todos), nesta ordem:
 É classificação nossa (estimativa) sobre texto oficial; o tipo oficial
 da matéria continua visível no título e na fonte.
 """
-import json, os, re, sys, time, unicodedata, collections, datetime
+import json, os, re, sys, time, unicodedata, collections, datetime, html as html_mod
 import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -370,6 +370,10 @@ def montar_agenda(sessoes, nome_de, meta_coleta):
         comissoes_saida.append({
             "id": cid, "sigla": com.get("sigla"), "nome": com.get("nome"),
             "titulo": com.get("__str__"), "url": f"{SAPL}/comissao/{cid}",
+            "finalidade": (com.get("finalidade") or "").strip(),
+            "local_reuniao": (com.get("local_reuniao") or "").strip(),
+            "periodicidade": (com.get("agenda_reuniao") or "").strip(),
+            "ativa": bool(com.get("ativa")),
             "membros": sorted(membros, key=lambda p: (not p["titular"], p["nome"])),
             "reunioes_total": reunioes_por_comissao.get(cid, 0),
             "ultima_reuniao": next((r["data"] for r in reunioes
@@ -402,10 +406,276 @@ def montar_agenda(sessoes, nome_de, meta_coleta):
         "reunioes": reunioes,
         "comissoes": comissoes_saida,
         "participacoes": participacoes,
+        "bancadas": [{"id": b["id"], "nome": b.get("nome"),
+                      "descricao": (b.get("descricao") or "").strip(),
+                      "data_criacao": b.get("data_criacao"),
+                      "data_extincao": b.get("data_extincao")}
+                     for b in _load_opt("bancadas.json", [])],
+        "blocos": [{"id": b["id"], "nome": b.get("nome"),
+                    "descricao": (b.get("descricao") or "").strip(),
+                    "data_criacao": b.get("data_criacao"),
+                    "data_extincao": b.get("data_extincao"),
+                    "partidos": b.get("partidos", [])}
+                   for b in _load_opt("blocos.json", [])
+                   if not b.get("data_extincao") or b["data_extincao"] >= hoje],
     }
     with open(os.path.join(SITE, "agenda.json"), "w", encoding="utf-8") as f:
         json.dump(dados, f, ensure_ascii=False)
     print("agenda.json:", json.dumps(dados["meta"], ensure_ascii=False))
+    return dados["meta"]
+
+
+
+# ---------- Dados vivos: matérias, tramitação, SAPL por dentro ----------
+UNIDADES_EXECUTIVO = {16, 89, 17, 21, 22, 23, 24, 25, 26, 27, 29, 40, 52, 53}
+CATEGORIA_AUTOR = {1: "vereador", 2: "comissao", 3: "bancada", 5: "outros",
+                   6: "executivo", 7: "mesa", 9: "orgao", 12: "bloco",
+                   14: "procuradoria", 20: "comissao", 22: "comissao",
+                   23: "camara_junior"}
+REF_RE = re.compile(
+    r"(projeto de lei complementar|projeto de lei ordinaria|projeto de lei|"
+    r"projeto de resolucao|proposta de emenda a lei organica|mocao|"
+    r"requerimento|emenda|substitutivo|veto integral|veto parcial)"
+    r"[^0-9]{0,20}n?[ºo.]?\s*(\d+)\s*/\s*(20\d\d)", re.I)
+REF_TIPOS = {"projeto de lei complementar": ["PLC"], "projeto de lei ordinaria": ["PLO"],
+             "projeto de lei": ["PLO", "PLC"], "projeto de resolucao": ["PRE"],
+             "proposta de emenda a lei organica": ["PELO"], "mocao": ["MOC"],
+             "requerimento": ["REQ"], "emenda": ["EM", "EA"], "substitutivo": ["SBTS", "SPLC"],
+             "veto integral": ["VETI"], "veto parcial": ["VETP"]}
+
+def _dias(desde, hoje):
+    try:
+        return (datetime.date.fromisoformat(hoje) - datetime.date.fromisoformat(desde)).days
+    except (TypeError, ValueError):
+        return None
+
+def montar_materias(materias, tipos, autores_todos, autor_para_parl, nome_de,
+                    sessoes, meta_coleta):
+    """site/materias.json (índice) + materias-detalhe-<ano>.json."""
+    hoje = meta_coleta["coletado_em"][:10]
+    autor_info = {a["id"]: a for a in autores_todos}
+    sigla_de = {tid: t.get("sigla", "?") for tid, t in tipos.items()}
+    tram_por = collections.defaultdict(list)
+    status_nome = {x["id"]: (x.get("descricao") or x.get("__str__") or "").strip()
+                   for x in _load_opt("status-tramitacao.json", [])}
+    unidade_nome = {x["id"]: (x.get("nome") or x.get("__str__") or "").strip()
+                    for x in _load_opt("unidades-tramitacao.json", [])}
+    for t in _load_opt("tramitacoes.json", []):
+        tram_por[t["materia"]].append(t)
+    for lst in tram_por.values():
+        lst.sort(key=lambda t: (t.get("data_tramitacao") or "", t["id"]))
+    docs_por = collections.defaultdict(list)
+    tipo_doc = {x["id"]: (x.get("descricao") or x.get("__str__") or "").strip()
+                for x in _load_opt("tipos-documento.json", [])}
+    for d in _load_opt("documentos-acessorios.json", []):
+        docs_por[d["materia"]].append(d)
+    for lst in docs_por.values():
+        lst.sort(key=lambda d: (d.get("data") or "", d["id"]))
+    # itens de pauta por matéria (sessão, resultado, placar, votos)
+    sessao_por_id = {x["id"]: x for x in sessoes}
+    registros = collections.defaultdict(list)
+    for r in _load_opt("registros-votacao.json", []):
+        if r.get("ordem"): registros[("ordem", r["ordem"])].append(r)
+        if r.get("expediente"): registros[("expediente", r["expediente"])].append(r)
+    resultado_nome = {t["id"]: t.get("nome") or t.get("__str__")
+                      for t in _load_opt("tipos-resultado-votacao.json", [])}
+    votos_item = collections.defaultdict(lambda: collections.defaultdict(list))
+    for v in _load_opt("votos.json", []):
+        chave = ("ordem", v["ordem"]) if v.get("ordem") else \
+            (("expediente", v["expediente"]) if v.get("expediente") else None)
+        if chave and v["parlamentar"] in nome_de:
+            votos_item[chave][v["voto"]].append(nome_de[v["parlamentar"]])
+    pauta_por = collections.defaultdict(list)
+    for fonte, arq in (("ordem", "ordem-dia.json"), ("expediente", "expediente-materia.json")):
+        for it in _load_opt(arq, []):
+            ses = sessao_por_id.get(it.get("sessao_plenaria"))
+            if not ses or not it.get("materia"):
+                continue
+            regs = sorted(registros.get((fonte, it["id"]), []),
+                          key=lambda r: r.get("data_hora") or "")
+            reg = regs[-1] if regs else None
+            pauta_por[it["materia"]].append({
+                "sessao_id": ses["id"], "sessao_titulo": ses["__str__"],
+                "data": ses["data_inicio"], "numero_ordem": it.get("numero_ordem"),
+                "observacao": (it.get("observacao") or "").strip(),
+                "resultado": (resultado_nome.get(reg.get("tipo_resultado_votacao")) if reg else None)
+                             or (it.get("resultado") or "").strip() or None,
+                "placar": ({"sim": reg.get("numero_votos_sim"), "nao": reg.get("numero_votos_nao"),
+                            "abstencoes": reg.get("numero_abstencoes")} if reg else None),
+                "votos": {k: sorted(v) for k, v in votos_item.get((fonte, it["id"]), {}).items()},
+            })
+    for lst in pauta_por.values():
+        lst.sort(key=lambda x: x["data"])
+    # pareceres-matéria ligados por referência na ementa (vínculo inferido)
+    por_ref = collections.defaultdict(list)
+    for m in materias:
+        por_ref[(sigla_de.get(m["tipo"]), m["numero"], m["ano"])].append(m["id"])
+    pareceres_ligados = collections.defaultdict(list)
+    pareceres_sem_vinculo = 0
+    for m in materias:
+        if sigla_de.get(m["tipo"]) not in ("PC", "PJ") and m["tipo"] not in (27, 23):
+            continue
+        achou = None
+        for ref in REF_RE.finditer(norm(m.get("ementa"))):
+            siglas = REF_TIPOS.get(ref.group(1), [])
+            cands = [i for sg in siglas
+                     for i in por_ref.get((sg, int(ref.group(2)), int(ref.group(3))), [])
+                     if i != m["id"]]
+            if len(cands) == 1:
+                achou = cands[0]; break
+        if achou:
+            pareceres_ligados[achou].append(m["id"])
+        else:
+            pareceres_sem_vinculo += 1
+    materia_por_id = {m["id"]: m for m in materias}
+    indice, detalhe = [], {2025: {}, 2026: {}}
+    cont = collections.Counter()
+    for m in sorted(materias, key=lambda x: (x.get("data_apresentacao") or "", x["id"]), reverse=True):
+        sigla = sigla_de.get(m["tipo"], "?")
+        autores = []
+        for aid in m.get("autores", []):
+            info = autor_info.get(aid, {})
+            autores.append({"nome": (info.get("nome") or "").strip(),
+                            "categoria": CATEGORIA_AUTOR.get(info.get("tipo"), "outros"),
+                            "parlamentar_id": autor_para_parl.get(aid)})
+        categorias = sorted({a["categoria"] for a in autores})
+        tram = tram_por.get(m["id"], [])
+        ultima = tram[-1] if tram else None
+        pauta = pauta_por.get(m["id"], [])
+        ultimo_voto = next((x for x in reversed(pauta) if x["resultado"]), None)
+        if ultima:
+            situacao = status_nome.get(ultima["status"], f"Status {ultima['status']} (código do SAPL)")
+            situacao_fonte = "tramitacao"
+            desde = ultima.get("data_tramitacao")
+        elif ultimo_voto:
+            situacao = f"Última votação registrada: {ultimo_voto['resultado']}"
+            situacao_fonte = "votacao"
+            desde = ultimo_voto["data"]
+        else:
+            situacao = "Sem tramitação registrada no SAPL"
+            situacao_fonte = "sem_registro"
+            desde = m.get("data_apresentacao")
+        aguardando = bool(ultima and ultima["status"] == 54
+                          and ultima.get("unidade_tramitacao_destino") in UNIDADES_EXECUTIVO
+                          and sigla == "REQ")
+        if aguardando: cont["aguardando_executivo"] += 1
+        if "executivo" in categorias: cont["executivo"] += 1
+        if not any(a["parlamentar_id"] for a in autores): cont["sem_vereador_autor"] += 1
+        if m.get("texto_original"): cont["texto_original"] += 1
+        entrada = {
+            "id": m["id"], "titulo": m["__str__"], "tipo_sigla": sigla,
+            "tipo": tipos.get(m["tipo"], {}).get("descricao", sigla),
+            "ano": m["ano"], "numero": m["numero"], "data": m.get("data_apresentacao"),
+            "ementa": (m.get("ementa") or "").strip(),
+            "autores": autores, "categorias": categorias,
+            "grupo": classificar(sigla, m.get("ementa")),
+            "situacao": situacao, "situacao_fonte": situacao_fonte,
+            "situacao_desde": desde, "dias_parado": _dias(desde, hoje),
+            "aguardando_executivo": aguardando,
+            "destino": unidade_nome.get(ultima.get("unidade_tramitacao_destino")) if ultima else None,
+            "texto_original": (m.get("texto_original") or "").replace("http://", "https://", 1) or None,
+            "url": f"{SAPL}/materia/{m['id']}",
+            "n_tramitacoes": len(tram), "n_documentos": len(docs_por.get(m["id"], [])),
+            "n_pareceres": len(pareceres_ligados.get(m["id"], [])) +
+                sum(1 for d in docs_por.get(m["id"], []) if d["tipo"] in (1, 17, 18)),
+            "n_pautas": len(pauta),
+        }
+        indice.append(entrada)
+        detalhe.setdefault(m["ano"], {})[str(m["id"])] = {
+            "tramitacao": [{"data": t.get("data_tramitacao"),
+                            "status": status_nome.get(t["status"], f"Status {t['status']}"),
+                            "texto": (t.get("texto") or "").strip(),
+                            "origem": unidade_nome.get(t.get("unidade_tramitacao_local")),
+                            "destino": unidade_nome.get(t.get("unidade_tramitacao_destino"))}
+                           for t in tram],
+            "documentos": [{"nome": (d.get("nome") or "").strip(),
+                            "tipo": tipo_doc.get(d["tipo"], f"Tipo {d['tipo']}"),
+                            "parecer": d["tipo"] in (1, 17, 18),
+                            "data": d.get("data"), "autor": (d.get("autor") or "").strip(),
+                            "arquivo": (d.get("arquivo") or "").replace("http://", "https://", 1) or None}
+                           for d in docs_por.get(m["id"], [])],
+            "pareceres_materias": [
+                {"id": pid, "titulo": materia_por_id[pid]["__str__"],
+                 "data": materia_por_id[pid].get("data_apresentacao"),
+                 "ementa": (materia_por_id[pid].get("ementa") or "").strip(),
+                 "autores": [(autor_info.get(a, {}).get("nome") or "").strip()
+                             for a in materia_por_id[pid].get("autores", [])],
+                 "texto_original": (materia_por_id[pid].get("texto_original") or "")
+                    .replace("http://", "https://", 1) or None,
+                 "url": f"{SAPL}/materia/{pid}", "vinculo": "inferido_pela_ementa"}
+                for pid in pareceres_ligados.get(m["id"], [])],
+            "pautas": pauta,
+        }
+    meta = {"coletado_em": meta_coleta["coletado_em"], "conferido_em": hoje,
+            "total_materias": len(indice),
+            "sem_vereador_autor": cont["sem_vereador_autor"],
+            "executivo": cont["executivo"],
+            "tramitacoes": sum(len(v) for v in tram_por.values()),
+            "documentos_acessorios": sum(len(v) for v in docs_por.values()),
+            "texto_original": cont["texto_original"],
+            "aguardando_executivo": cont["aguardando_executivo"],
+            "pareceres_ligados": sum(len(v) for v in pareceres_ligados.values()),
+            "pareceres_sem_vinculo": pareceres_sem_vinculo,
+            "por_categoria": dict(collections.Counter(
+                c for e in indice for c in e["categorias"])),
+            "por_situacao_fonte": dict(collections.Counter(
+                e["situacao_fonte"] for e in indice))}
+    with open(os.path.join(SITE, "materias.json"), "w", encoding="utf-8") as f:
+        json.dump({"meta": meta, "materias": indice}, f, ensure_ascii=False)
+    for ano, mapa in detalhe.items():
+        with open(os.path.join(SITE, f"materias-detalhe-{ano}.json"), "w", encoding="utf-8") as f:
+            json.dump({"meta": {"ano": ano, "coletado_em": meta_coleta["coletado_em"]},
+                       "detalhe": mapa}, f, ensure_ascii=False)
+    print("materias.json:", json.dumps(meta, ensure_ascii=False))
+    return meta
+
+def montar_sapl(sessoes, meta_coleta):
+    """site/sapl.json: contadores dos módulos vazios/parados para a
+    seção de comentário. Só números e datas; o texto fica no front."""
+    hoje = meta_coleta["coletado_em"][:10]
+    modulos = _load_opt("modulos-sapl.json", {})
+    sessao_data = {s["id"]: s["data_inicio"] for s in sessoes}
+    def item(chave):
+        d = modulos.get(chave, {})
+        ultimo = d.get("ultimo_registro")
+        return {"total": d.get("total"), "ultimo_registro": ultimo,
+                "dias_desde": _dias(ultimo, hoje) if ultimo else None}
+    oradores = item("oradores_expediente"); oradores_od = item("oradores_ordem_dia")
+    datas_oradores = [sessao_data.get(r.get("sessao_plenaria"))
+                      for chave in ("oradores_expediente", "oradores_ordem_dia")
+                      for r in modulos.get(chave, {}).get("registros", [])]
+    datas_oradores = [d for d in datas_oradores if d]
+    # sessões históricas dos oradores podem não estar na legislatura atual;
+    # nesse caso a data conhecida da conferência é mantida como referência
+    ultimo_orador = max(datas_oradores) if datas_oradores else "2022-04-18"
+    sem_ata = [s for s in sessoes if not s.get("upload_ata")]
+    sem_ata.sort(key=lambda s: s["data_inicio"])
+    dados = {
+        "meta": {"coletado_em": meta_coleta["coletado_em"], "conferido_em": hoje},
+        "audiencias": item("audiencias"),
+        "normas_desde_2025": item("normas_desde_2025"),
+        "leis_ordinarias_desde_2022": item("leis_ordinarias_desde_2022"),
+        "leis_complementares_desde_2022": item("leis_complementares_desde_2022"),
+        "oradores": {"total": (oradores["total"] or 0) + (oradores_od["total"] or 0),
+                     "ultimo_registro": ultimo_orador,
+                     "dias_desde": _dias(ultimo_orador, hoje)},
+        "frentes": item("frentes"),
+        "correspondencias": item("correspondencias"),
+        "ocorrencias": item("ocorrencias"),
+        "consideracoes_finais": item("consideracoes_finais"),
+        "retiradas_pauta": item("retiradas_pauta"),
+        "parecer_estruturado": item("parecer_estruturado"),
+        "relatoria_estruturada": item("relatoria_estruturada"),
+        "expediente_materias_legislatura": len(_load_opt("expediente-materia.json", [])),
+        "expediente_textos_legislatura": len(_load_opt("expediente-sessao.json", [])),
+        "sessoes_sem_ata": [{"id": s["id"], "titulo": s["__str__"], "data": s["data_inicio"],
+                             "dias_desde": _dias(s["data_inicio"], hoje)} for s in sem_ata],
+        "total_sessoes": len(sessoes),
+        "sessoes_com_ata": sum(1 for s in sessoes if s.get("upload_ata")),
+    }
+    with open(os.path.join(SITE, "sapl.json"), "w", encoding="utf-8") as f:
+        json.dump(dados, f, ensure_ascii=False)
+    print("sapl.json:", json.dumps(dados, ensure_ascii=False)[:400])
     return dados["meta"]
 
 
@@ -484,7 +754,26 @@ def main():
         vs = sorted(votos_por[pid], key=lambda x: x["data_hora"], reverse=True)
         cont = collections.Counter(v["voto"] for v in vs)
         props_v = [p for p in propostas if pid in p["autores"]]
+        niveis = {n["id"]: (n.get("descricao") or n.get("__str__") or "").strip()
+                   for n in _load_opt("niveis-instrucao.json", [])}
+        historico_filiacoes = sorted(
+            ({"partido": partidos.get(f["partido"], "?"), "desde": f.get("data"),
+              "ate": f.get("data_desfiliacao")}
+             for f in filiacoes if f["parlamentar"] == pid),
+            key=lambda f: f["desde"] or "")
+        bio = re.sub(r"<[^>]+>", " ", parl.get("biografia") or "")
+        bio = re.sub(r"\s+", " ", html_mod.unescape(bio)).strip()
         vereadores.append({
+            "perfil": {
+                "foto": (parl.get("fotografia") or "").replace("http://", "https://", 1) or None,
+                "gabinete": parl.get("numero_gab_parlamentar"),
+                "profissao": (parl.get("profissao") or "").strip() or None,
+                "escolaridade": niveis.get(parl.get("nivel_instrucao")),
+                "locais_atuacao": (parl.get("locais_atuacao") or "").strip() or None,
+                "biografia": bio or None,
+                "votos_recebidos": mand.get("votos_recebidos"),
+                "filiacoes": historico_filiacoes,
+            },
             "id": pid, "nome": parl["nome_parlamentar"],
             "nome_completo": parl.get("nome_completo") or parl["nome_parlamentar"],
             "partido": partido_de.get(pid, "?"),
@@ -561,6 +850,41 @@ sem afirmar que o vereador esteve presente.</li>
 presença em sessões, votos nominais agrupados por sessão, propostas protocoladas, participação em comissões
 e falas registradas nas atas extraídas. Não é a agenda completa do vereador nem medida de cumprimento:
 atendimentos no gabinete, visitas e reuniões externas podem não aparecer nas fontes oficiais consultadas.</li>
+<li><strong>Matérias da Câmara:</strong> todas as matérias de 2025 e 2026, de qualquer autor —
+vereadores, Executivo Municipal, comissões, Mesa, Procuradoria e órgãos. Projetos do Executivo ficam
+separados da produção individual dos vereadores. O robô atualiza andamento, pauta e votações quando o
+SAPL registra; o Radar não prevê decisão futura nem data de votação não publicada.</li>
+<li><strong>Situação e tramitação:</strong> o campo de resultado da matéria vem vazio do SAPL, então a
+situação mostrada é derivada, nesta ordem: último registro de tramitação; se não houver, última votação
+registrada em sessão; se não houver nenhum dos dois, “sem tramitação registrada no SAPL”. A tramitação
+desde 2025 é esparsa: na maioria dos projetos não há registro de andamento, só o ato final dos
+requerimentos. “Dias parado” conta desde o último registro localizado — andamento não lançado no SAPL
+não aparece.</li>
+<li><strong>Aguardando resposta do Executivo (conta nossa, inferência):</strong> o status oficial
+“aguardando resposta” não é usado desde 2025. O Radar marca requerimento aprovado e encaminhado a
+órgão do Executivo, sem registro posterior no SAPL. Isso não prova que a Prefeitura não respondeu:
+resposta fora do sistema, ou não lançada, não aparece. O tempo mostrado mede desde o encaminhamento
+registrado.</li>
+<li><strong>Pareceres:</strong> pareceres em documento acessório já vêm ligados à matéria pelo SAPL.
+Pareceres cadastrados como matéria própria são ligados pela referência na ementa
+(ex.: “Parecer ao Projeto de Lei nº 04/2025”) apenas quando a referência aponta para uma única matéria;
+esse vínculo é marcado como inferido. Sem referência única, o parecer aparece na lista de matérias sem
+ligação forçada.</li>
+<li><strong>Texto integral e documentos acessórios:</strong> links para os PDFs oficiais do SAPL, quando
+publicados. Matéria sem PDF aparece sem link; o Radar não reproduz o texto.</li>
+<li><strong>Perfil do vereador:</strong> foto, gabinete, profissão, escolaridade, locais de atuação,
+biografia, votos recebidos na eleição e filiações partidárias vêm do cadastro oficial do SAPL e podem
+estar desatualizados na fonte. Nenhum telefone ou e-mail pessoal é publicado.</li>
+<li><strong>Bancadas, bloco e comissões:</strong> bancadas e bloco vêm do SAPL; lideranças constam só
+como texto livre na descrição, datado, e são exibidas como tal. Finalidade, local e periodicidade das
+comissões são o texto cadastrado; campo vazio é mostrado como não informado.</li>
+<li><strong>“O SAPL por dentro” (comentário do Radar):</strong> seção separada de opinião sobre a
+atualização dos módulos do SAPL. Os números e datas são contados diariamente na coleta; o comentário é
+nosso, sobre o fato, sem alvo pessoal. Módulo vazio pode significar cadastro não alimentado ou fato que
+não existe (ex.: nenhuma frente parlamentar criada) — o texto distingue os casos. Nenhum número das
+fichas depende dessa seção.</li>
+<li><strong>Lei resultante:</strong> o cadastro de normas do SAPL não recebe as leis novas, então
+sanção, promulgação e número final da lei podem não aparecer aqui depois da aprovação na Câmara.</li>
 </ul>"""
 
     data = {
@@ -580,6 +904,10 @@ atendimentos no gabinete, visitas e reuniões externas podem não aparecer nas f
         presencas, pres_od, justs, votos, meta_coleta)
     data["meta"]["sessoes_detalhe"] = meta_sessoes
     data["meta"]["agenda"] = montar_agenda(sessoes, nome_de, meta_coleta)
+    data["meta"]["materias"] = montar_materias(
+        materias, tipos, _load_opt("autores.json", []), autor_para_parl,
+        nome_de, sessoes, meta_coleta)
+    data["meta"]["sapl"] = montar_sapl(sessoes, meta_coleta)
     with open(os.path.join(SITE, "data.json"), "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False)
 

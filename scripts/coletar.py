@@ -157,6 +157,56 @@ def main():
     cargos_comissao, _ = get_all("comissoes/cargocomissao/")
     save("cargos-comissao.json", cargos_comissao)
 
+    # --- Dados vivos: tramitação, documentos acessórios, bancadas/bloco,
+    # perfil e contadores dos módulos vazios/parados (seção de comentário).
+    tramitacoes, t = get_all("materia/tramitacao/", {"data_tramitacao__gte": "2025-01-01"})
+    save("tramitacoes.json", tramitacoes); meta["totais_api"]["tramitacoes_desde_2025"] = t
+    status_tram, _ = get_all("materia/statustramitacao/"); save("status-tramitacao.json", status_tram)
+    unidades, _ = get_all("materia/unidadetramitacao/"); save("unidades-tramitacao.json", unidades)
+    docs_acess, t = get_all("materia/documentoacessorio/", {"data__gte": "2025-01-01"})
+    save("documentos-acessorios.json", docs_acess)
+    meta["totais_api"]["documentos_acessorios_desde_2025"] = t
+    tipos_doc, _ = get_all("materia/tipodocumento/"); save("tipos-documento.json", tipos_doc)
+    tipos_autor, _ = get_all("base/tipoautor/"); save("tipos-autor.json", tipos_autor)
+    niveis, _ = get_all("parlamentares/nivelinstrucao/"); save("niveis-instrucao.json", niveis)
+    bancadas, t = get_all("sessao/bancada/", {"legislatura": 43})
+    save("bancadas.json", bancadas); meta["totais_api"]["bancadas"] = t
+    blocos, t = get_all("parlamentares/bloco/"); save("blocos.json", blocos)
+    meta["totais_api"]["blocos"] = t
+    bloco_membros, _ = get_all("parlamentares/blocomembro/")
+    save("bloco-membros.json", bloco_membros)
+
+    # Módulos vazios/parados: contagem e último registro, para a seção
+    # "O SAPL por dentro". Falha num módulo não quebra a coleta inteira.
+    modulos = {}
+    def modulo(nome, path, params=None, campo_data=None):
+        try:
+            lst, t = get_all(path, params or {})
+            datas = sorted(str(x[campo_data])[:10] for x in lst if campo_data and x.get(campo_data))
+            modulos[nome] = {"total": t, "ultimo_registro": datas[-1] if datas else None,
+                             "registros": lst if t <= 30 else []}
+        except Exception as e:
+            print(f"modulo {nome}: falhou ({e})", file=sys.stderr)
+            modulos[nome] = {"total": None, "ultimo_registro": None, "registros": []}
+    modulo("audiencias", "audiencia/audienciapublica/", campo_data="data")
+    modulo("normas_desde_2025", "norma/normajuridica/", {"ano__gte": 2025}, "data")
+    modulo("leis_ordinarias_desde_2022", "norma/normajuridica/",
+           {"tipo": 1, "ano__gte": 2022}, "data")
+    modulo("leis_complementares_desde_2022", "norma/normajuridica/",
+           {"tipo": 2, "ano__gte": 2022}, "data")
+    modulo("oradores", "sessao/orador/")
+    # oradores históricos: a data vem da sessão; guardamos os ids de sessão
+    modulo("oradores_expediente", "sessao/oradorexpediente/")
+    modulo("oradores_ordem_dia", "sessao/oradorordemdia/")
+    modulo("frentes", "parlamentares/frenteparlamentar/")
+    modulo("correspondencias", "sessao/correspondencia/")
+    modulo("ocorrencias", "sessao/ocorrenciasessao/")
+    modulo("consideracoes_finais", "sessao/consideracoesfinais/")
+    modulo("retiradas_pauta", "sessao/retiradapauta/")
+    modulo("parecer_estruturado", "materia/parecer/")
+    modulo("relatoria_estruturada", "materia/relatoria/")
+    save("modulos-sapl.json", modulos)
+
     meta["requisicoes"] = req_count
     meta["contagens"] = {"materias": len(materias), "autorias": len(autorias), "presencas": len(presencas),
                          "presencas_ordem_dia": len(presencas_od), "justificativas": len(justificativas),
@@ -165,7 +215,10 @@ def main():
                          "expediente_sessao": len(exp_sessao), "registros_votacao": len(registros),
                          "mesa": len(mesa), "autores": len(autores_todos),
                          "comissoes": len(comissoes), "reunioes_comissoes": len(reunioes),
-                         "participacoes_comissoes": len(participacoes)}
+                         "participacoes_comissoes": len(participacoes),
+                         "tramitacoes": len(tramitacoes),
+                         "documentos_acessorios": len(docs_acess),
+                         "bancadas": len(bancadas), "blocos": len(blocos)}
     save("coleta-meta.json", meta)
     print(json.dumps(meta, ensure_ascii=False, indent=1))
 
