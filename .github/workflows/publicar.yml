@@ -32,8 +32,9 @@ jobs:
           cp site/data.json /tmp/data-anterior.json
           cp site/sessoes.json /tmp/sessoes-anterior.json 2>/dev/null || true
           cp site/materias.json /tmp/materias-anterior.json 2>/dev/null || true
+          cp site/diario.json /tmp/diario-anterior.json 2>/dev/null || true
 
-      - name: Coletar dados oficiais do SAPL
+      - name: Coletar dados oficiais do SAPL e do Diário Oficial
         run: python3 scripts/coletar.py
 
       - name: Processar e classificar
@@ -48,6 +49,8 @@ jobs:
           --novo-sessoes site/sessoes.json
           --anterior-materias /tmp/materias-anterior.json
           --novo-materias site/materias.json
+          --anterior-diario /tmp/diario-anterior.json
+          --novo-diario site/diario.json
 
       - name: Configurar o GitHub Pages
         uses: actions/configure-pages@v5
