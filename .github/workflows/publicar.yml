@@ -28,7 +28,9 @@ jobs:
         uses: actions/checkout@v6
 
       - name: Guardar a versão anterior para a trava
-        run: cp site/data.json /tmp/data-anterior.json
+        run: |
+          cp site/data.json /tmp/data-anterior.json
+          cp site/sessoes.json /tmp/sessoes-anterior.json 2>/dev/null || true
 
       - name: Coletar dados oficiais do SAPL
         run: python3 scripts/coletar.py
@@ -41,6 +43,8 @@ jobs:
           python3 scripts/validar.py
           --anterior /tmp/data-anterior.json
           --novo site/data.json
+          --anterior-sessoes /tmp/sessoes-anterior.json
+          --novo-sessoes site/sessoes.json
 
       - name: Configurar o GitHub Pages
         uses: actions/configure-pages@v5
