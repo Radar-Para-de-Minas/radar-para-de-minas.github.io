@@ -31,6 +31,7 @@ jobs:
         run: |
           cp site/data.json /tmp/data-anterior.json
           cp site/sessoes.json /tmp/sessoes-anterior.json 2>/dev/null || true
+          cp site/materias.json /tmp/materias-anterior.json 2>/dev/null || true
 
       - name: Coletar dados oficiais do SAPL
         run: python3 scripts/coletar.py
@@ -45,6 +46,8 @@ jobs:
           --novo site/data.json
           --anterior-sessoes /tmp/sessoes-anterior.json
           --novo-sessoes site/sessoes.json
+          --anterior-materias /tmp/materias-anterior.json
+          --novo-materias site/materias.json
 
       - name: Configurar o GitHub Pages
         uses: actions/configure-pages@v5
