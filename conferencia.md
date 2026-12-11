@@ -77,3 +77,64 @@ A publicação foi autorizada em 2026-12-10, após conferência das
 opções de privacidade de e-mail da conta do GitHub. O site é
 publicado pelo GitHub Actions, com a trava de validação descrita no
 `README.md`: coleta estranha não substitui a última versão boa.
+
+## Sessões, agenda e atividade registrada — 2026-12-11
+
+Coleta nova da API do SAPL em 2026-12-11 às 09h13 (-03), 337
+requisições na coleta principal, mais a busca de itens de pauta
+sessão a sessão (178 requisições) e de comissões (6).
+
+- **Totais:** 89 sessões, 1.062 itens de Ordem do Dia, 0 itens de
+  expediente, 996 registros de votação, 14.931 votos nominais,
+  85 atas publicadas, 88 vídeos, 118 reuniões de comissões desde
+  2025 (116 com pauta em PDF, 115 com ata em PDF), 98 participações
+  em comissões desde 2025. Nenhuma sessão futura e nenhuma reunião
+  de comissão futura cadastradas no SAPL na conferência.
+- **Armadilha da paginação global (corrigida):** a listagem global
+  de `sessao/ordemdia/` ordena por `numero_ordem`, com muitos
+  empates, e devolveu 1.062 linhas com só 999 ids únicos — duplicados
+  e omissões entre páginas (faltava, por exemplo, o item 2 da sessão
+  365). A coleta passou a buscar os itens sessão a sessão; resultado:
+  1.062 itens, 1.062 ids únicos. Os demais conjuntos foram conferidos
+  por id único e não apresentaram duplicados.
+- **Sessão 365 (43ª Ordinária, 09/12/2026, 16h–19h37):** 29 itens,
+  29 registros, 460 votos nominais, 26 aprovados, 3 rejeitados,
+  17 presentes nas duas listas, mesa com 5 integrantes, vídeo
+  disponível, ata ainda não publicada. Conferidos item a item:
+  PLC 9/2026 aprovado 11×5 (1ª votação) e 12×4 (2ª); Subemenda
+  10/2026 rejeitada 8×9; PR 8/2026 rejeitado 7×9; PR 9/2026
+  rejeitado 7×8 com 1 abstenção. Bate com a investigação prévia e
+  com a recontagem nos dados brutos.
+- **Sessão 361 (39ª Ordinária, 10/11/2026):** 8 itens, 7 registros,
+  97 votos nominais, 7 aprovados, 1 item sem votação registrada,
+  16 presentes nas duas listas, ausência justificada de Lucas
+  Arquiteto. Ata extraída com as seções da própria ata (Leitura de
+  Correspondências, Leitura de Pareceres, Discussão de Projetos,
+  Tribuna Livre, Oradores Inscritos, Votação de Requerimentos,
+  Ordem do Dia para a Reunião Seguinte).
+- **Atas:** trechos extraídos de 85 das 85 atas publicadas (formatos
+  Google Docs, Word e Ghostscript), só com biblioteca padrão.
+  Sessões 362–365 ainda sem ata no SAPL. Trecho é fiel e recortado
+  pelos títulos da ata; pode ser cortado com “[…]” e a ata resume
+  as falas — não é transcrição literal.
+- **Comissões:** 9 comissões com membros atuais e/ou reuniões
+  (CLJ 50 reuniões, CECE 60, CFOTC 5, CACIT 3; as demais sem reunião
+  cadastrada desde 2025), reunião mais recente em 05/11/2026 (CLJ).
+  Presença em reunião de comissão não é campo estruturado; não é
+  afirmada no site.
+- **Agenda de Eventos do site oficial:** sem API/RSS/iCal; em
+  2026-12-11 o site oficial respondeu 502. Decisão: apenas ligar,
+  sem coleta HTML frágil. Audiências públicas no SAPL paradas em 2018.
+- **Atividade registrada (conferência de um vereador):** Geraldinho
+  Cuíca — 538 registros na linha do tempo: 251 propostas, 89 sessões
+  (88 presente, 1 ausência justificada), 76 sessões com votos
+  nominais agrupados (666 votos no total), 70 seções de ata com fala
+  registrada, 3 participações em comissões e 49 reuniões cadastradas
+  das comissões de que faz parte no período. Bate com a recontagem
+  independente nos dados brutos e nos JSON gerados. Rótulo exibido:
+  não é a agenda completa do vereador.
+- **Validação:** `validar.py` aprovou a nova versão contra a anterior
+  (17 vereadores, 3.328 propostas, 89 sessões, 14.931 votos; itens
+  1.062, registros 996) e o site foi testado localmente (lista,
+  detalhe das sessões 365/361, agenda, ficha, atividade, busca por
+  bairro/rua e pedidos repetidos). Nada foi publicado nesta etapa.

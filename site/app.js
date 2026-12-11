@@ -7,6 +7,10 @@ const GRUPOS = {
   outros: "Outros"
 };
 let D = null;
+let S = null; // sessoes.json, carregado sob demanda
+let sessoesCarregando = null;
+let A = null; // agenda.json, carregado sob demanda
+let agendaCarregando = null;
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const norm = s => String(s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
@@ -67,7 +71,9 @@ function renderFicha(id) {
     (Sim ${v.votos.sim} · Não ${v.votos.nao} · Não votou ${v.votos.nao_votou}).
     Votação simbólica ou em bloco pode não gerar voto individual, então este número não é “todas as votações”.</p>
     <details><summary>Últimos votos registrados</summary>
-    <table><tr><th>Data</th><th>Voto</th><th>Matéria</th></tr>${votos}</table></details>`;
+    <table><tr><th>Data</th><th>Voto</th><th>Matéria</th></tr>${votos}</table></details>
+    <div id="atividade"><p class="meta">Carregando a atividade registrada…</p></div>`;
+  Promise.all([carregarSessoes(), carregarAgenda()]).then(() => renderAtividade(v));
   $("#ficha").hidden = false;
   $("#ficha").scrollIntoView({behavior: "smooth"});
 }
@@ -91,7 +97,326 @@ function renderRepetidos() {
     </details></div>`).join("") || "<p>Nenhum pedido repetido encontrado com a régua atual.</p>";
 }
 
-fetch("data.json").then(r => r.json()).then(d => {
+const badge = (classe, texto) => `<span class="badge ${classe}">${esc(texto)}</span>`;
+
+function resultadoBadge(it) {
+  if (!it.resultado) return badge("badge-sem", "sem votação registrada");
+  const r = norm(it.resultado);
+  if (r.startsWith("aprovad")) return badge("badge-aprovado", it.resultado);
+  if (r.startsWith("rejeitad")) return badge("badge-rejeitado", it.resultado);
+  return badge("badge-outro", it.resultado);
+}
+
+function carregarSessoes() {
+  if (S) return Promise.resolve(S);
+  if (!sessoesCarregando) {
+    const fonte = window.__RADAR_SESSOES__
+      ? Promise.resolve(window.__RADAR_SESSOES__)
+      : fetch("sessoes.json").then(r => r.json());
+    sessoesCarregando = fonte.then(d => { S = d; renderSessoes(); return d; })
+      .catch(() => { $("#sessoes-meta").textContent = "Não foi possível carregar as sessões."; });
+  }
+  return sessoesCarregando;
+}
+
+function renderSessoes() {
+  const m = S.meta;
+  $("#sessoes-meta").textContent =
+    `${m.total_sessoes} sessões · ${m.total_itens} itens de pauta · ${m.total_registros} registros de votação · ` +
+    `${m.atas_publicadas} atas publicadas (${m.atas_extraidas} com trechos aqui) · ${m.videos} vídeos.`;
+  $("#lista-sessoes").innerHTML = S.sessoes.map(s => `
+    <button class="sessao-card" data-sessao="${s.id}">
+      <div class="titulo">${esc(s.titulo)}</div>
+      <div class="linha">${fmtData(s.data)}${s.hora_inicio ? ` · ${esc(s.hora_inicio)}${s.hora_fim ? "–" + esc(s.hora_fim) : ""}` : ""}
+      · ${s.resumo.presentes} presentes · ${s.resumo.itens} itens na pauta</div>
+      <div class="linha">${badge("badge-conta", "conta do Radar")}
+      ${s.resumo.aprovados} aprovados · ${s.resumo.rejeitados} rejeitados${
+        s.resumo.outro_resultado ? ` · ${s.resumo.outro_resultado} outro resultado` : ""}${
+        s.resumo.sem_registro ? ` · ${s.resumo.sem_registro} sem votação registrada` : ""}
+      ${s.ata_url ? badge("badge-oficial", "ata") : badge("badge-sem", "ata ainda não publicada")}
+      ${s.video ? badge("badge-oficial", "vídeo") : ""}</div>
+    </button>`).join("");
+  document.querySelectorAll("[data-sessao]").forEach(c =>
+    c.addEventListener("click", () => { location.hash = `sessao-${c.dataset.sessao}`; }));
+}
+
+function itemHTML(it) {
+  const placar = it.placar
+    ? `<span class="placar">Placar oficial: ${it.placar.sim} Sim × ${it.placar.nao} Não${
+        it.placar.abstencoes ? ` · ${it.placar.abstencoes} abstenção(ões)` : ""}</span>`
+    : "Sem placar registrado no SAPL para este item.";
+  const ordemVotos = ["Sim", "Não", "Abstenção", "Não Votou"];
+  const grupos = ordemVotos.concat(Object.keys(it.votos).filter(k => !ordemVotos.includes(k)))
+    .filter(k => (it.votos[k] || []).length)
+    .map(k => `<p class="votos-grupo"><strong>${esc(k)} (${it.votos[k].length}):</strong> ${esc(it.votos[k].join(", "))}</p>`)
+    .join("");
+  return `<div class="item">
+    <div class="titulo">${it.numero_ordem}. ${esc(it.titulo)} ${resultadoBadge(it)}</div>
+    <div class="data">${it.fonte === "expediente" ? "Expediente" : "Ordem do Dia"} · votação ${esc(it.tipo_votacao)}${
+      it.observacao ? ` · ${esc(it.observacao)}` : ""}${
+      it.autores.length ? ` · autor(es): ${esc(it.autores.join(", "))}` : ""}</div>
+    ${it.ementa ? `<p>${esc(it.ementa)}</p>` : ""}
+    <p>${placar}${it.registros > 1 ? ` <span class="meta">(${it.registros} registros de votação; placar do último)</span>` : ""}</p>
+    ${it.registro_observacao ? `<p class="meta">Observação do registro oficial: ${esc(it.registro_observacao)}</p>` : ""}
+    ${grupos ? `<details><summary>Votos nominais registrados</summary>${grupos}
+      <p class="meta">Votação simbólica ou em bloco pode não gerar voto individual.</p></details>` : ""}
+    <p>${it.url_materia ? `<a class="fonte" href="${esc(it.url_materia)}" target="_blank" rel="noopener">matéria no SAPL</a> · ` : ""}
+    <a class="fonte" href="${esc(it.url_item)}" target="_blank" rel="noopener">item da pauta no SAPL</a></p>
+  </div>`;
+}
+
+function ataHTML(s) {
+  if (!s.ata_url) {
+    return `<p>${badge("badge-sem", "ata ainda não publicada no SAPL")}
+      Quando a Câmara publicar, os trechos de discussão aparecem aqui automaticamente.
+      Enquanto isso, confira o vídeo e o resumo oficial da sessão.</p>`;
+  }
+  if (s.ata.status !== "extraida" || !s.ata.secoes.length) {
+    return `<p>${badge("badge-trecho", "trechos ainda não extraídos")}
+      A ata oficial está publicada, mas os trechos ainda não foram extraídos para esta página.
+      <a class="fonte" href="${esc(s.ata_url)}" target="_blank" rel="noopener">Ler a ata oficial completa (PDF)</a></p>`;
+  }
+  const secoes = s.ata.secoes.map((sec, i) => {
+    const titulo = sec.titulo || "Abertura e presença (trecho inicial da ata)";
+    const aberta = /discuss|tribuna|oradores/i.test(titulo) || i === 0;
+    return `<details ${aberta ? "open" : ""}><summary>${esc(titulo)}</summary>
+      <p class="trecho">${esc(sec.texto)}</p></details>`;
+  }).join("");
+  return `<p>${badge("badge-trecho", "trechos fiéis da ata oficial")}
+    A ata resume as discussões e falas — não é transcrição literal da reunião.
+    Os trechos abaixo são recortados pelos títulos da própria ata, sem reescrita${
+      s.ata.truncado ? ", e os mais longos foram cortados com “[…]”" : ""}.
+    <a class="fonte" href="${esc(s.ata_url)}" target="_blank" rel="noopener">Ata oficial completa (PDF)</a></p>${secoes}`;
+}
+
+function renderSessao(id) {
+  carregarSessoes().then(() => {
+    if (!S) return;
+    const s = S.sessoes.find(x => x.id === id);
+    if (!s) return;
+    const p = s.presenca;
+    const docs = [
+      `<a href="${esc(s.pauta_pdf)}" target="_blank" rel="noopener">Pauta da sessão (PDF oficial)</a>`,
+      `<a href="${esc(s.resumo_pdf)}" target="_blank" rel="noopener">Resumo oficial da sessão (PDF)</a>`,
+      s.ata_url
+        ? `<a href="${esc(s.ata_url)}" target="_blank" rel="noopener">Ata oficial (PDF)</a>`
+        : `<span class="indisponivel">Ata ainda não publicada no SAPL</span>`,
+      s.video
+        ? `<a href="${esc(s.video)}" target="_blank" rel="noopener">Vídeo da sessão</a>`
+        : `<span class="indisponivel">Sem vídeo no SAPL</span>`,
+      `<a href="${esc(s.url)}" target="_blank" rel="noopener">Página oficial da sessão no SAPL</a>`,
+    ].join("");
+    $("#sessao-conteudo").innerHTML = `
+      <h2>${esc(s.titulo)}</h2>
+      <p class="meta">${fmtData(s.data)}${s.hora_inicio ? ` · ${esc(s.hora_inicio)}${s.hora_fim ? " às " + esc(s.hora_fim) : ""}` : ""}</p>
+      <div class="resumo-box">
+        <p>${badge("badge-conta", "resumo rápido — conta do Radar sobre dado oficial")}</p>
+        <p><strong>${s.resumo.itens} itens na pauta</strong> · ${s.resumo.aprovados} aprovados ·
+        ${s.resumo.rejeitados} rejeitados${s.resumo.outro_resultado ? ` · ${s.resumo.outro_resultado} outro resultado` : ""}${
+          s.resumo.sem_registro ? ` · ${s.resumo.sem_registro} sem votação registrada` : ""} ·
+        ${s.resumo.registros} registros de votação · ${s.resumo.votos_nominais} votos nominais.<br>
+        Presentes: <strong>${s.resumo.presentes} de 17</strong> na lista da sessão ·
+        ${s.resumo.presentes_ordem_dia} de 17 na lista da Ordem do Dia.</p>
+      </div>
+      <h3>Documentos e gravação ${badge("badge-oficial", "dado oficial do SAPL")}</h3>
+      <div class="docs">${docs}</div>
+      <h3>Pauta e decisões, na ordem ${badge("badge-oficial", "dado oficial do SAPL")}</h3>
+      <p class="meta">Item pautado não é item votado. “Sem votação registrada” significa que o SAPL
+      não traz registro de votação para o item — pode ter sido retirado, adiado ou votado sem registro individual.</p>
+      ${s.itens.length ? s.itens.map(itemHTML).join("") : "<p>Nenhum item de pauta registrado no SAPL para esta sessão.</p>"}
+      ${s.expediente_textos.length ? `<h3>Expediente</h3>${s.expediente_textos.map(e =>
+        `<details><summary>${esc(e.titulo)}</summary><p class="trecho">${esc(e.texto)}</p></details>`).join("")}` : ""}
+      <h3>Discussões e falas registradas na ata oficial</h3>
+      ${ataHTML(s)}
+      <h3>Presença ${badge("badge-oficial", "listas oficiais do SAPL")}</h3>
+      <p><strong>Presentes na sessão (${p.presentes.length}):</strong> ${esc(p.presentes.join(", ") || "nenhum registrado")}</p>
+      <p><strong>Ausentes com justificativa registrada (${p.ausentes_justificados.length}):</strong>
+        ${p.ausentes_justificados.length
+          ? esc(p.ausentes_justificados.map(a => a.nome + (a.observacao ? ` (${a.observacao})` : "")).join(", "))
+          : "nenhum"}</p>
+      <p><strong>Ausentes sem justificativa localizada nos dados (${p.ausentes_sem_justificativa.length}):</strong>
+        ${esc(p.ausentes_sem_justificativa.join(", ") || "nenhum")}
+        <span class="meta">Isso não prova falta injustificada; só diz que nenhuma justificativa foi encontrada nos dados consultados.</span></p>
+      <p><strong>Presença na Ordem do Dia (${p.ordem_dia_presentes.length}):</strong> ${esc(p.ordem_dia_presentes.join(", ") || "nenhum registrado")}</p>
+      ${p.ordem_dia_ausentes.length ? `<p><strong>Fora da lista da Ordem do Dia:</strong> ${esc(p.ordem_dia_ausentes.join(", "))}</p>` : ""}
+      ${s.mesa.length ? `<h3>Mesa diretora da sessão</h3><ul>${s.mesa.map(m =>
+        `<li><strong>${esc(m.cargo)}:</strong> ${esc(m.nome)}</li>`).join("")}</ul>` : ""}
+      <p><a class="fonte" href="${esc(s.url)}" target="_blank" rel="noopener">fonte oficial (sessão no SAPL)</a></p>`;
+    $("#sessao").hidden = false;
+    $("#sessao").scrollIntoView({behavior: "smooth"});
+  });
+}
+
+function carregarAgenda() {
+  if (A) return Promise.resolve(A);
+  if (!agendaCarregando) {
+    const fonte = window.__RADAR_AGENDA__
+      ? Promise.resolve(window.__RADAR_AGENDA__)
+      : fetch("agenda.json").then(r => r.json());
+    agendaCarregando = fonte.then(d => { A = d; renderAgenda(); return d; })
+      .catch(() => { $("#agenda-meta").textContent = "Não foi possível carregar a agenda."; });
+  }
+  return agendaCarregando;
+}
+
+function reuniaoHTML(r) {
+  return `<div class="rep"><strong>${esc(r.comissao)}</strong> — reunião ${r.numero ?? ""}<br>
+    ${fmtData(r.data)}${r.hora_inicio ? ` às ${esc(r.hora_inicio)}` : ""}${r.local ? ` · ${esc(r.local)}` : ""}
+    ${r.tema ? `<br>${esc(r.tema)}` : ""}
+    <br>${r.pauta_url ? `<a class="fonte" href="${esc(r.pauta_url)}" target="_blank" rel="noopener">pauta (PDF oficial)</a> · ` : ""}
+    ${r.ata_url ? `<a class="fonte" href="${esc(r.ata_url)}" target="_blank" rel="noopener">ata (PDF oficial)</a> · ` : ""}
+    <a class="fonte" href="${esc(r.url)}" target="_blank" rel="noopener">reunião no SAPL</a></div>`;
+}
+
+function renderAgenda() {
+  const m = A.meta;
+  $("#agenda-meta").textContent =
+    `Fontes conferidas em ${fmtData(m.conferido_em)} · ${m.total_comissoes} comissões · ` +
+    `${m.total_reunioes_comissoes} reuniões de comissões desde 2025 ` +
+    `(${m.reunioes_com_pauta} com pauta, ${m.reunioes_com_ata} com ata).`;
+  const prox = A.proximas_sessoes.length
+    ? A.proximas_sessoes.map(s => `<div class="rep"><strong>${esc(s.titulo)}</strong><br>
+        ${fmtData(s.data)}${s.hora_inicio ? ` às ${esc(s.hora_inicio)}` : ""}<br>
+        <a class="fonte" href="#sessao-${s.id}">ver no Radar</a> ·
+        <a class="fonte" href="${esc(s.pauta_pdf)}" target="_blank" rel="noopener">pauta (PDF oficial)</a> ·
+        <a class="fonte" href="${esc(s.url)}" target="_blank" rel="noopener">sessão no SAPL</a></div>`).join("")
+    : `<p>${badge("badge-sem", "nenhuma sessão futura cadastrada no SAPL")}
+       na conferência de ${fmtData(m.conferido_em)}. A próxima sessão pode ser cadastrada depois;
+       confira também a Agenda de Eventos do site oficial.</p>`;
+  const reunFut = A.reunioes_futuras.length
+    ? A.reunioes_futuras.map(reuniaoHTML).join("")
+    : `<p>${badge("badge-sem", "nenhuma reunião de comissão futura cadastrada no SAPL")}
+       na conferência de ${fmtData(m.conferido_em)}.</p>`;
+  const comissoes = A.comissoes.map(c => `
+    <details><summary>${esc(c.titulo)} — ${c.reunioes_total} reuniões desde 2025${
+      c.ultima_reuniao ? `, última em ${fmtData(c.ultima_reuniao)}` : ""}</summary>
+      ${c.membros.length ? `<p><strong>Membros atuais (SAPL):</strong> ${esc(c.membros.map(
+        x => `${x.nome} (${x.cargo}${x.titular ? "" : ", suplente"})`).join("; "))}</p>` : ""}
+      <p class="meta">Presença em reunião de comissão não é campo estruturado no SAPL; consta só na ata de cada reunião.</p>
+      <p><a class="fonte" href="${esc(c.url)}" target="_blank" rel="noopener">comissão no SAPL</a></p>
+    </details>`).join("");
+  $("#agenda-conteudo").innerHTML = `
+    <h3>Próximas sessões plenárias ${badge("badge-oficial", "cadastradas no SAPL")}</h3>${prox}
+    <h3>Reuniões de comissões futuras ${badge("badge-oficial", "cadastradas no SAPL")}</h3>${reunFut}
+    <h3>Reuniões de comissões recentes</h3>
+    ${A.reunioes_recentes.slice(0, 10).map(reuniaoHTML).join("")}
+    ${A.reunioes_recentes.length > 10 ? `<details><summary>Ver mais reuniões recentes</summary>
+      ${A.reunioes_recentes.slice(10).map(reuniaoHTML).join("")}</details>` : ""}
+    <h3>Comissões e membros</h3>${comissoes}
+    <h3>Sessões mais recentes realizadas</h3>
+    ${A.sessoes_recentes.map(s => `<div class="rep"><a href="#sessao-${s.id}">${esc(s.titulo)}</a>
+      · ${fmtData(s.data)}</div>`).join("")}
+    <p><a class="fonte" href="${esc(m.site_oficial)}" target="_blank" rel="noopener">
+      Site oficial da Câmara — Agenda de Eventos (solenidades e eventos institucionais)</a></p>`;
+}
+
+/* Atividade registrada: linha do tempo montada no navegador a partir
+   de data.json + sessoes.json + agenda.json. Não é agenda individual. */
+function eventosAtividade(v) {
+  const ev = [];
+  D.propostas.filter(p => p.autores.includes(v.id)).forEach(p => {
+    if (p.data) ev.push({data: p.data, tipo: "proposta",
+      texto: `<strong>Proposta protocolada:</strong> ${esc(p.titulo)} (${esc(GRUPOS[p.grupo])})`,
+      link: p.url, linkTexto: "matéria no SAPL"});
+  });
+  if (S) {
+    const nomes = [norm(v.nome_completo || ""), norm(v.nome)].filter(n => n.length > 5);
+    S.sessoes.forEach(s => {
+      const presente = s.presenca.presentes.includes(v.nome);
+      const just = s.presenca.ausentes_justificados.some(a => a.nome === v.nome);
+      ev.push({data: s.data, tipo: "sessao",
+        texto: presente
+          ? `<strong>Presente</strong> na ${esc(s.titulo)}`
+          : `<strong>Ausente</strong> na ${esc(s.titulo)}${just ? " (justificativa registrada)" : " (sem justificativa localizada nos dados)"}`,
+        link: `#sessao-${s.id}`, linkTexto: "ver a sessão"});
+      const cont = {};
+      s.itens.forEach(it => Object.entries(it.votos).forEach(([voto, lista]) => {
+        if (lista.includes(v.nome)) cont[voto] = (cont[voto] || 0) + 1;
+      }));
+      const totalVotos = Object.values(cont).reduce((a, b) => a + b, 0);
+      if (totalVotos) ev.push({data: s.data, tipo: "voto",
+        texto: `<strong>${totalVotos} votos nominais</strong> na ${esc(s.titulo)} ` +
+          `(${Object.entries(cont).map(([k, n]) => `${n} ${esc(k)}`).join(" · ")})`,
+        link: `#sessao-${s.id}`, linkTexto: "ver votos item a item"});
+      if (s.ata.status === "extraida") {
+        s.ata.secoes.forEach(sec => {
+          if (!/discuss|tribuna|oradores/i.test(sec.titulo || "")) return;
+          const textoNorm = norm(sec.texto);
+          const nome = nomes.find(n => textoNorm.includes(n));
+          if (!nome) return;
+          const i = textoNorm.indexOf(nome);
+          const trecho = sec.texto.slice(Math.max(0, i - 80), i + nome.length + 220).trim();
+          ev.push({data: s.data, tipo: "fala",
+            texto: `<strong>Fala/discussão registrada na ata</strong> (${esc(sec.titulo)}, ${esc(s.titulo)}): “${esc(trecho)}…”`,
+            link: s.ata_url, linkTexto: "ata oficial completa"});
+        });
+      }
+    });
+  }
+  if (A) {
+    A.participacoes.filter(p => p.parlamentar_id === v.id).forEach(p => {
+      if (p.desde) ev.push({data: p.desde, tipo: "comissao",
+        texto: `<strong>Participação em comissão:</strong> ${esc(p.cargo)}${p.titular ? "" : " (suplente)"} na ${esc(p.comissao)}${p.ate ? `, até ${fmtData(p.ate)}` : ""}`,
+        link: `${"https://sapl.parademinas.mg.leg.br"}/comissao/${p.comissao_id}`, linkTexto: "comissão no SAPL"});
+      A.reunioes.filter(r => r.comissao_id === p.comissao_id && r.data &&
+          (!p.desde || r.data >= p.desde) && (!p.ate || r.data <= p.ate))
+        .forEach(r => ev.push({data: r.data, tipo: "comissao",
+          texto: `<strong>Reunião cadastrada da comissão de que faz parte:</strong> ${esc(r.comissao)}` +
+            `${r.tema ? ` — ${esc(r.tema)}` : ""} <span class="meta">(presença não afirmada: não é campo estruturado no SAPL)</span>`,
+          link: r.url, linkTexto: "reunião no SAPL"}));
+    });
+  }
+  return ev.sort((a, b) => b.data.localeCompare(a.data));
+}
+
+const TIPOS_ATIVIDADE = {sessao: "Sessões (presença)", voto: "Votos", proposta: "Propostas",
+                         comissao: "Comissões", fala: "Falas em ata"};
+
+function renderAtividade(v) {
+  const box = $("#atividade");
+  if (!box) return;
+  const todos = eventosAtividade(v);
+  let limite = 30;
+  box.innerHTML = `
+    <h3>Atividade registrada</h3>
+    <p class="resumo-box"><strong>Isto não é a agenda completa do vereador.</strong>
+    É apenas a atividade registrada nas fontes oficiais consultadas.
+    Atendimentos no gabinete, visitas e reuniões externas podem não aparecer.</p>
+    <div class="busca-box" style="flex-wrap:wrap">
+      <select id="at-tipo"><option value="">Todos os tipos</option>${
+        Object.entries(TIPOS_ATIVIDADE).map(([k, t]) =>
+          `<option value="${k}">${esc(t)}</option>`).join("")}</select>
+      <input id="at-de" type="date" aria-label="De">
+      <input id="at-ate" type="date" aria-label="Até">
+    </div>
+    <div id="at-lista"></div>
+    <button id="at-mais" type="button">Mostrar mais</button>`;
+  const desenhar = () => {
+    const tipo = $("#at-tipo").value, de = $("#at-de").value, ate = $("#at-ate").value;
+    const filtrados = todos.filter(e => (!tipo || e.tipo === tipo) &&
+      (!de || e.data >= de) && (!ate || e.data <= ate));
+    $("#at-lista").innerHTML =
+      `<p class="meta">${filtrados.length} registro(s) nas fontes oficiais consultadas.</p>` +
+      filtrados.slice(0, limite).map(e => `<div class="rep">
+        <span class="meta">${fmtData(e.data)} · ${esc(TIPOS_ATIVIDADE[e.tipo] || e.tipo)}</span><br>
+        ${e.texto}<br><a class="fonte" href="${esc(e.link)}" ${
+          e.link.startsWith("#") ? "" : 'target="_blank" rel="noopener"'}>${esc(e.linkTexto)}</a></div>`).join("");
+    $("#at-mais").hidden = filtrados.length <= limite;
+  };
+  ["at-tipo", "at-de", "at-ate"].forEach(id =>
+    $("#" + id).addEventListener("change", () => { limite = 30; desenhar(); }));
+  $("#at-mais").addEventListener("click", () => { limite += 30; desenhar(); });
+  desenhar();
+}
+
+function rotaSessao() {
+  const m = location.hash.match(/^#sessao-(\d+)$/);
+  if (m) renderSessao(+m[1]);
+  else if (location.hash === "#sessoes") carregarSessoes();
+  else if (location.hash === "#agenda") carregarAgenda();
+}
+
+(window.__RADAR_DATA__ ? Promise.resolve(window.__RADAR_DATA__) : fetch("data.json").then(r => r.json())).then(d => {
   D = d;
   $("#meta").textContent = `Dados coletados em ${fmtData(d.meta.coletado_em.slice(0,10))} · ` +
     `${d.meta.total_vereadores} vereadores · ${d.meta.total_sessoes} sessões · ${d.meta.total_propostas} propostas de 2025 e 2026.`;
@@ -100,4 +425,20 @@ fetch("data.json").then(r => r.json()).then(d => {
   $("#buscar").addEventListener("click", buscar);
   $("#q").addEventListener("keydown", e => { if (e.key === "Enter") buscar(); });
   $("#voltar").addEventListener("click", () => { $("#ficha").hidden = true; });
+  $("#voltar-sessoes").addEventListener("click", () => {
+    $("#sessao").hidden = true; location.hash = "sessoes";
+  });
+  // Sessões carregam sob demanda: ao chegar na seção, ao clicar no menu
+  // ou ao abrir um link direto de sessão.
+  if ("IntersectionObserver" in window) {
+    [["#sessoes", carregarSessoes], ["#agenda", carregarAgenda]].forEach(([sel, fn]) => {
+      new IntersectionObserver((es, obs) => {
+        if (es.some(e => e.isIntersecting)) { fn(); obs.disconnect(); }
+      }).observe($(sel));
+    });
+  } else {
+    carregarSessoes(); carregarAgenda();
+  }
+  window.addEventListener("hashchange", rotaSessao);
+  rotaSessao();
 }).catch(() => { $("#meta").textContent = "Não foi possível carregar os dados."; });

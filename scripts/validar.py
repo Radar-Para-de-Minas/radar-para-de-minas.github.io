@@ -5,9 +5,14 @@ Compara o data.json recém-gerado com a versão anterior publicada.
 Se a coleta vier estranha (vereador faltando, queda grande de
 propostas/votos/sessões), sai com erro e o workflow não publica:
 o site continua com a última versão boa.
+
+Com --novo-sessoes, confere também o sessoes.json (pauta, itens,
+registros de votação). Ata atrasada ou não extraída NÃO bloqueia:
+ata pode demorar a ser publicada no SAPL.
 """
 import argparse
 import json
+import os
 import sys
 
 
@@ -26,10 +31,25 @@ def totals(data):
     }
 
 
+def totals_sessoes(data):
+    meta = data.get("meta", {})
+    sessoes = data.get("sessoes", [])
+    return {
+        "sessoes": meta.get("total_sessoes", len(sessoes)),
+        "itens": meta.get("total_itens", 0),
+        "registros": meta.get("total_registros", 0),
+        "votos_nominais": meta.get("total_votos_nominais", 0),
+        "atas_publicadas": meta.get("atas_publicadas", 0),
+        "atas_extraidas": meta.get("atas_extraidas", 0),
+    }
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--anterior", required=True)
     parser.add_argument("--novo", required=True)
+    parser.add_argument("--anterior-sessoes")
+    parser.add_argument("--novo-sessoes")
     args = parser.parse_args()
 
     anterior = load(args.anterior)
@@ -63,6 +83,47 @@ def main():
 
     print("anterior:", a)
     print("novo:", n)
+
+    if args.novo_sessoes:
+        if not os.path.exists(args.novo_sessoes):
+            erros.append(f"sessoes.json novo não encontrado: {args.novo_sessoes}")
+        else:
+            ns = totals_sessoes(load(args.novo_sessoes))
+            print("sessoes novo:", ns)
+            if ns["sessoes"] < 80:
+                erros.append(f"sessões no sessoes.json={ns['sessoes']}, abaixo do piso de 80")
+            if ns["itens"] < 900:
+                erros.append(f"itens de pauta={ns['itens']}, abaixo do piso de 900")
+            if ns["registros"] < 800:
+                erros.append(f"registros de votação={ns['registros']}, abaixo do piso de 800")
+            if args.anterior_sessoes and os.path.exists(args.anterior_sessoes):
+                as_ = totals_sessoes(load(args.anterior_sessoes))
+                print("sessoes anterior:", as_)
+                if ns["sessoes"] < as_["sessoes"]:
+                    erros.append(
+                        f"sessões (detalhe) caíram de {as_['sessoes']} para {ns['sessoes']}")
+                for campo in ("itens", "registros", "votos_nominais"):
+                    limite = int(as_[campo] * 0.98)
+                    if ns[campo] < limite:
+                        erros.append(
+                            f"{campo} (sessões) caíram de {as_[campo]} para {ns[campo]} "
+                            f"(limite mínimo {limite})")
+                if ns["atas_publicadas"] < as_["atas_publicadas"]:
+                    print(f"aviso: atas publicadas caíram de {as_['atas_publicadas']} "
+                          f"para {ns['atas_publicadas']} (não bloqueia)")
+
+    # Agenda (comissões/reuniões): piso simples, se o arquivo existir.
+    # Nenhum evento futuro cadastrado NÃO é erro.
+    agenda_path = os.path.join(os.path.dirname(os.path.abspath(args.novo)), "agenda.json")
+    if os.path.exists(agenda_path):
+        am = load(agenda_path).get("meta", {})
+        print("agenda novo:", am)
+        if am.get("total_reunioes_comissoes", 0) < 50:
+            erros.append(f"reuniões de comissões={am.get('total_reunioes_comissoes')}, "
+                         "abaixo do piso de 50")
+        if am.get("total_comissoes", 0) < 1:
+            erros.append("nenhuma comissão na agenda")
+
     if erros:
         print("VALIDAÇÃO FALHOU — não publicar:", file=sys.stderr)
         for erro in erros:

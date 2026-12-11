@@ -4,17 +4,19 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Radar de Pará de Minas — o que cada vereador faz</title>
-<meta name="description" content="Presença, propostas e votos dos vereadores de Pará de Minas-MG, só com dados oficiais da Câmara (SAPL).">
+<meta name="description" content="Presença, propostas, votos e sessões da Câmara de Pará de Minas-MG: pauta, decisões, atas e vídeos, só com dados oficiais (SAPL).">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header>
   <h1>Radar de Pará de Minas</h1>
-  <p class="sub">O que cada vereador faz: presença nas sessões, propostas apresentadas e como votou.
-  Só dados oficiais da Câmara Municipal, sem nota e sem opinião.</p>
+  <p class="sub">O que cada vereador faz e o que acontece em cada sessão: presença, propostas,
+  pauta, decisões, votos, atas e vídeos. Só dados oficiais da Câmara Municipal, sem nota e sem opinião.</p>
   <p class="meta" id="meta"></p>
   <nav>
     <a href="#vereadores">Vereadores</a>
+    <a href="#sessoes">Sessões</a>
+    <a href="#agenda">Agenda da Câmara</a>
     <a href="#busca">Buscar bairro ou rua</a>
     <a href="#repetidos">Pedidos que voltam</a>
     <a href="#como">Como os números são feitos</a>
@@ -31,6 +33,30 @@
   <section id="ficha" hidden>
     <button id="voltar" type="button">← Voltar para a lista</button>
     <div id="ficha-conteudo"></div>
+  </section>
+
+  <section id="sessoes">
+    <h2>Sessões da Câmara</h2>
+    <p>Pauta, decisões, votos, presença, ata e vídeo de cada reunião, das mais recentes para as mais antigas.
+    <strong>Pauta</strong> é o que estava previsto; <strong>ata</strong> é o registro oficial do que aconteceu
+    e pode ser publicada com atraso. Toque numa sessão para abrir os detalhes.</p>
+    <p class="meta" id="sessoes-meta">Carregando as sessões…</p>
+    <div id="lista-sessoes"></div>
+  </section>
+
+  <section id="sessao" hidden>
+    <button id="voltar-sessoes" type="button">← Voltar para as sessões</button>
+    <div id="sessao-conteudo"></div>
+  </section>
+
+  <section id="agenda">
+    <h2>Agenda da Câmara</h2>
+    <p>Próximas sessões e reuniões de comissões <strong>já cadastradas no SAPL</strong>.
+    Sessão futura pode ainda não estar cadastrada — ausência aqui não prova que não haverá reunião.
+    Solenidades e eventos institucionais ficam na Agenda de Eventos do site oficial da Câmara,
+    que não tem fonte estruturada para coleta automática e por isso é apenas ligada abaixo.</p>
+    <p class="meta" id="agenda-meta">Carregando a agenda…</p>
+    <div id="agenda-conteudo"></div>
   </section>
 
   <section id="busca">
