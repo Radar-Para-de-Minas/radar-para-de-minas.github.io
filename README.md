@@ -1,11 +1,13 @@
 # Radar de Pará de Minas
 
-Site cidadão, só com dados oficiais do SAPL da Câmara Municipal de
-Pará de Minas-MG: presença, propostas e votos nominais dos vereadores
-da legislatura atual; pauta, decisões, atas e vídeos de cada sessão;
-agenda da Câmara, atividade registrada por vereador, todas as
-matérias da Câmara com tramitação/situação (incluindo projetos do
-Executivo e vetos), perfil dos vereadores, bancadas e comissões.
+Site cidadão, só com dados oficiais do SAPL da Câmara Municipal e do
+Diário Oficial Eletrônico do Município de Pará de Minas-MG: presença,
+propostas e votos nominais dos vereadores da legislatura atual; pauta,
+decisões, atas e vídeos de cada sessão; agenda da Câmara, atividade
+registrada por vereador, todas as matérias da Câmara com
+tramitação/situação (incluindo projetos do Executivo e vetos), perfil
+dos vereadores, bancadas e comissões, leis publicadas com vínculo
+declarado ao projeto de origem e audiências públicas convocadas.
 Sem nota; a única opinião fica confinada à seção de comentário
 "O SAPL por dentro", sobre a atualização dos módulos do SAPL.
 
@@ -16,7 +18,7 @@ Site: https://radar-para-de-minas.github.io/
 - `site/` — site estático publicado no GitHub Pages (`index.html`,
   `style.css`, `app.js`, `data.json`, `sessoes.json`, `agenda.json`, `materias.json`,
   `materias-detalhe-2025.json`, `materias-detalhe-2026.json`,
-  `sapl.json`). Arquivos além do `data.json` são carregados sob demanda
+  `sapl.json`, `diario.json`). Arquivos além do `data.json` são carregados sob demanda
   para não pesar a página inicial no celular.
 - `scripts/coletar.py` — coleta educada e paginada da API pública
   do SAPL (vereadores, matérias, presença, votos, itens de pauta
@@ -30,6 +32,14 @@ Site: https://radar-para-de-minas.github.io/
   `site/agenda.json`; matérias/tramitação/documentos/pareceres →
   `site/materias.json` + detalhe por ano; contadores dos módulos
   vazios/parados → `site/sapl.json`.
+- `scripts/diario.py` — coleta do Diário Oficial (leis, erratas de lei
+  e convocações de audiência pública, 2025-2026 e incremental com
+  marca d'água e cache da versão publicada). Falha do Diário é isolada:
+  não derruba a atualização do SAPL. Só metadados e link oficial; sem
+  texto integral e sem nome de quem publicou.
+- `scripts/diario_vinculo.py` — cruzamento lei ↔ projeto aprovado por
+  ementa, tipo, ano e cronologia, com nível declarado (confirmado,
+  provável ou sem vínculo seguro), um-para-um.
 - `scripts/atas.py` — extração de trechos fiéis das atas em PDF
   (Google Docs, Word e Ghostscript) só com a biblioteca padrão,
   recortados pelos títulos da própria ata. Sem resumo por IA:

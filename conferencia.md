@@ -183,3 +183,44 @@ nesta etapa.
   ocorrências/considerações/retiradas/parecer/relatoria estruturados:
   0, expediente na legislatura: 0, atas 85/89 (sessões 362-365 sem
   ata). Comentário confinado à seção, sem alvo pessoal.
+
+## Diário Oficial — leis e audiências (2026-12-11)
+
+Coleta do Diário Oficial Eletrônico do Município
+(diario.parademinas.mg.gov.br), categorias Lei, Errata/Correção/
+Retificação relevantes e busca por título (a categoria é falível: já
+houve lei publicada como "Portaria" e decreto dentro da categoria
+Lei). Backfill 2025-2026: 219 publicações guardadas, 250 registros de
+lei antes da dedupe, 4 erratas, 10 audiências. Incremental de teste:
+10 requisições, 2 baixadas, ~25s.
+
+- **Leis após dedupe:** 243 (148 de 2025, 95 de 2026). Republicações
+  (ex.: Lei 7.102/2025, LC 7.271/2026) e anexos (Lei 7.128/2025) não
+  viram lei nova. Errata de renumeração aplicada: a lei publicada
+  como 7.121/2025 em 26/06/2025 virou 7.122/2025. Extrato de leis de
+  22/08/2026 trouxe 46 leis honoríficas (7.282-7.327) num ato só.
+- **Lacunas de numeração sem publicação localizada:** 2025: 7.109,
+  7.112, 7.126; 2026: 7.328, 7.329. Registradas no `diario.json`;
+  ausência não prova que a lei não exista.
+- **Vínculos lei ↔ projeto:** 148 confirmados, 26 prováveis, 69 sem
+  vínculo seguro; 30 projetos aprovados aguardando publicação
+  localizada. Casos conferidos: LC 7.262/2026 ↔ PLC 4/2026;
+  Lei 7.246/2026 ↔ PLO 3/2026; Lei 7.136/2025 ↔ PLO 43/2025;
+  Lei 7.135/2025 ↔ PLO 122/2025; Lei 7.128/2025 (LDO) ↔ PLO 36/2025;
+  Lei 7.243/2025 (subvenções) ↔ PLO 133/2025 — todos confirmados por
+  ementa idêntica/única e cronologia. Leis genéricas idênticas de
+  abertura de crédito especial foram ligadas como prováveis pela
+  cronologia aprovação→sanção (ex.: PLO 142/2025 aprovado em
+  11/11/2025 → Lei 7.225/2025 sancionada em 17/11/2025).
+- **Sem vínculo seguro é esperado** em parte dos títulos honoríficos
+  de 2025 (projetos não localizados entre as matérias 2025-2026 do
+  SAPL) e em leis cuja aprovação registrada é posterior à sanção
+  (ex.: Lei 7.104/2025). Conflitos de um-para-um ficam registrados em
+  `meta.conflitos` do `diario.json` (4 na conferência), sem forçar
+  ligação.
+- **Audiências:** 10 convocações localizadas (8 da Câmara, 2 do
+  Executivo), nenhuma futura em 2026-12-11. Errata do Edital
+  06/2025 aplicada: 16h → 18h em 24/09/2025. Vínculo explícito a
+  projeto: PLO 21/2025, PLO 15/2026 e PLC 9/2026.
+- **Privacidade:** nenhum e-mail, telefone ou "Publicado por" nos
+  JSONs do site; só metadados da lei/audiência e link oficial.

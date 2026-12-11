@@ -207,6 +207,19 @@ def main():
     modulo("relatoria_estruturada", "materia/relatoria/")
     save("modulos-sapl.json", modulos)
 
+    # Diário Oficial (2ª fonte): falha isolada não derruba o SAPL;
+    # sem dados novos, o processamento reaproveita o site/diario.json.
+    try:
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import diario as diario_mod
+        dados_diario = diario_mod.coletar()
+        save("diario.json", dados_diario)
+        meta["diario"] = dados_diario["meta"]
+    except Exception as e:
+        print(f"Diário Oficial: coleta falhou, segue só com SAPL ({e})",
+              file=sys.stderr)
+        meta["diario"] = {"status": "falhou", "erro": str(e)[:200]}
+
     meta["requisicoes"] = req_count
     meta["contagens"] = {"materias": len(materias), "autorias": len(autorias), "presencas": len(presencas),
                          "presencas_ordem_dia": len(presencas_od), "justificativas": len(justificativas),

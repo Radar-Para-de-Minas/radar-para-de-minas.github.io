@@ -52,6 +52,8 @@ def main():
     parser.add_argument("--novo-sessoes")
     parser.add_argument("--anterior-materias")
     parser.add_argument("--novo-materias")
+    parser.add_argument("--anterior-diario")
+    parser.add_argument("--novo-diario")
     args = parser.parse_args()
 
     anterior = load(args.anterior)
@@ -150,6 +152,41 @@ def main():
                          "abaixo do piso de 50")
         if am.get("total_comissoes", 0) < 1:
             erros.append("nenhuma comissão na agenda")
+
+    # Diário Oficial: leis/audiências com piso e queda máxima; conflito
+    # de vínculo/duplicidade bloqueia. Coleta que falhou e reaproveitou
+    # a versão anterior não bloqueia (contagens iguais).
+    diario_path = args.novo_diario or os.path.join(
+        os.path.dirname(os.path.abspath(args.novo)), "diario.json")
+    if os.path.exists(diario_path):
+        diario = load(diario_path)
+        dm = diario.get("meta", {})
+        print("diario novo:", {k: dm.get(k) for k in
+              ("leis", "vinculos_confirmados", "vinculos_provaveis",
+               "leis_sem_vinculo", "aguardando_publicacao", "audiencias",
+               "status_coleta")})
+        if dm.get("leis", 0) < 200:
+            erros.append(f"leis do Diário={dm.get('leis')}, abaixo do piso de 200")
+        if dm.get("audiencias", 0) < 5:
+            erros.append(f"audiências do Diário={dm.get('audiencias')}, abaixo do piso de 5")
+        chaves = [(l["numero"], l["ano"]) for l in diario.get("leis", [])]
+        if len(chaves) != len(set(chaves)):
+            erros.append("duplicidade de número/ano de lei no Diário")
+        projetos = [l["vinculo"]["materia_id"] for l in diario.get("leis", [])
+                    if l.get("vinculo")]
+        if len(projetos) != len(set(projetos)):
+            erros.append("projeto vinculado a duas leis")
+        if dm.get("conflitos"):
+            print(f"aviso: {len(dm['conflitos'])} conflito(s) de vínculo/duplicidade "
+                  "registrados no diario.json (não bloqueia; conferir)")
+        if args.anterior_diario and os.path.exists(args.anterior_diario):
+            da = load(args.anterior_diario).get("meta", {})
+            print("diario anterior:", {k: da.get(k) for k in ("leis", "audiencias")})
+            for campo in ("leis", "audiencias"):
+                limite = int(da.get(campo, 0) * 0.98)
+                if dm.get(campo, 0) < limite:
+                    erros.append(f"{campo} (Diário) caíram de {da.get(campo)} "
+                                 f"para {dm.get(campo)} (limite mínimo {limite})")
 
     if erros:
         print("VALIDAÇÃO FALHOU — não publicar:", file=sys.stderr)

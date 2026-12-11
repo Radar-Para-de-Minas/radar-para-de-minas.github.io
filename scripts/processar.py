@@ -18,6 +18,7 @@ import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import atas as atas_mod
+import diario_vinculo
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DADOS = os.path.join(ROOT, "dados")
@@ -318,7 +319,67 @@ def montar_sessoes(sessoes, tipos_sessao, materias, autores_todos, nome_de, parl
     return dados["meta"]
 
 
-def montar_agenda(sessoes, nome_de, meta_coleta):
+def _diario_bruto():
+    """Publicações do Diário: dados/diario.json da coleta; se a coleta
+    falhou, reaproveita o site/diario.json já publicado (cache)."""
+    for caminho in (os.path.join(DADOS, "diario.json"),
+                    os.path.join(SITE, "diario.json")):
+        try:
+            with open(caminho, encoding="utf-8") as f:
+                dados = json.load(f)
+            if dados.get("publicacoes"):
+                return dados
+        except (OSError, ValueError):
+            continue
+    return {"meta": {"status": "sem_dados"}, "publicacoes": []}
+
+
+def _audiencias_diario(materias, tipos):
+    """Audiências convocadas no Diário, com errata de horário aplicada
+    e vínculo explícito ao projeto citado no edital."""
+    diario = _diario_bruto()
+    sigla_de = {tid: t.get("sigla", "?") for tid, t in tipos.items()}
+    por_ref = {}
+    for m in materias:
+        por_ref.setdefault((sigla_de.get(m["tipo"]), m["numero"], m["ano"]), m["id"])
+    erratas = [p for p in diario["publicacoes"] if p.get("errata")]
+    audiencias = []
+    for p in diario["publicacoes"]:
+        if not p.get("audiencia"):
+            continue
+        a = dict(p["audiencia"])
+        for e in erratas:
+            ref = (e["errata"].get("audiencia_ref") or {})
+            if (a.get("edital") and ref.get("numero") == a["edital"]["numero"]
+                    and ref.get("ano") == a["edital"]["ano"]
+                    and e["errata"].get("hora_corrigida")):
+                a["hora_original"] = a.get("hora")
+                a["hora"] = e["errata"]["hora_corrigida"]
+                a["errata_url"] = e["url"]
+        projeto_id = None
+        citado = a.get("projeto_citado") or {}
+        if citado:
+            siglas = [citado["sigla"]] if citado.get("sigla") else ["PLO", "PLC"]
+            achados = [por_ref[(sg, citado["numero"], citado["ano"])]
+                       for sg in siglas
+                       if (sg, citado["numero"], citado["ano"]) in por_ref]
+            if len(achados) == 1:
+                projeto_id = achados[0]
+        audiencias.append({
+            "id": p["id"], "titulo": p["titulo"], "orgao": p.get("orgao"),
+            "tema": a.get("tema"), "data_evento": a.get("data_evento"),
+            "hora": a.get("hora"), "hora_original": a.get("hora_original"),
+            "local": a.get("local"), "edital": a.get("edital"),
+            "projeto_citado": citado or None, "materia_id": projeto_id,
+            "data_publicacao": p.get("data_publicacao"),
+            "edicao": p.get("edicao"), "url": p["url"],
+            "errata_url": a.get("errata_url"),
+        })
+    audiencias.sort(key=lambda a: (a["data_evento"] or "9999", a["hora"] or ""))
+    return audiencias
+
+
+def montar_agenda(sessoes, nome_de, meta_coleta, materias=None, tipos=None):
     """site/agenda.json: próximas sessões cadastradas, comissões e
     reuniões de comissões (futuras e recentes), só do SAPL."""
     hoje = meta_coleta["coletado_em"][:10]
@@ -397,8 +458,13 @@ def montar_agenda(sessoes, nome_de, meta_coleta):
             "reunioes_com_ata": sum(1 for r in reunioes if r["ata_url"]),
             "proximas_sessoes": sum(1 for s in ordenadas if s["data_inicio"] > hoje),
             "reunioes_futuras": sum(1 for r in reunioes if (r["data"] or "") > hoje),
+            "audiencias_diario": len(_audiencias_diario(materias or [], tipos or {})),
+            "audiencias_futuras": sum(
+                1 for a in _audiencias_diario(materias or [], tipos or {})
+                if (a["data_evento"] or "") >= hoje),
             "site_oficial": "https://www.parademinas.mg.leg.br/",
         },
+        "audiencias": _audiencias_diario(materias or [], tipos or {}),
         "proximas_sessoes": [sessao_ref(s) for s in ordenadas if s["data_inicio"] > hoje],
         "sessoes_recentes": [sessao_ref(s) for s in ordenadas if s["data_inicio"] <= hoje][-5:][::-1],
         "reunioes_futuras": [r for r in reunioes if (r["data"] or "") > hoje][::-1],
@@ -448,6 +514,95 @@ def _dias(desde, hoje):
         return (datetime.date.fromisoformat(hoje) - datetime.date.fromisoformat(desde)).days
     except (TypeError, ValueError):
         return None
+
+def _leis_diario():
+    """Leis publicadas no Diário, deduplicadas: republicação e anexo não
+    viram lei nova; errata que renumera (ex.: 7.121→7.122/2025) corrige
+    o registro. Retorna (leis, erratas, conflitos, lacunas)."""
+    diario = _diario_bruto()
+    registros = []
+    for p in diario["publicacoes"]:
+        itens = ([p["lei"]] if p.get("lei") else []) + p.get("leis_extrato", [])
+        for lei in itens:
+            registros.append({
+                **lei, "publicacao_id": p["id"], "titulo_publicacao": p["titulo"],
+                "orgao": p.get("orgao"), "data_publicacao": p.get("data_publicacao"),
+                "edicao": p.get("edicao"), "url": p["url"],
+                "anexo": norm(p["titulo"]).startswith(("anexo", "inteiro teor")),
+                "republicacoes": [], "anexos": [], "erratas": [],
+            })
+    registros.sort(key=lambda r: (r["data_publicacao"] or "", r["publicacao_id"]))
+    erratas = [p for p in diario["publicacoes"] if p.get("errata")]
+    # errata de renumeração: onde se lê Lei X, leia-se Lei Y
+    for e in erratas:
+        citadas = e["errata"].get("leis_citadas", [])
+        if len(citadas) < 2 or "leia-se" not in norm(e["errata"].get("trecho")):
+            continue
+        antiga, nova = citadas[0], citadas[1]
+        grupo = [r for r in registros if r["numero"] == antiga["numero"]
+                 and r["ano"] == antiga["ano"] and not r["anexo"]]
+        ja_existe = any(r["numero"] == nova["numero"] and r["ano"] == nova["ano"]
+                        for r in registros)
+        if len(grupo) > 1 and not ja_existe:
+            grupo[0]["numero"] = nova["numero"]
+            grupo[0]["ano"] = nova["ano"]
+            grupo[0]["erratas"].append({"url": e["url"],
+                                        "data_publicacao": e.get("data_publicacao"),
+                                        "trecho": e["errata"].get("trecho")})
+    leis, conflitos = [], []
+    grupos = collections.defaultdict(list)
+    for r in registros:
+        grupos[(r["numero"], r["ano"])].append(r)
+    for (numero, ano), grupo in sorted(grupos.items()):
+        principais = [r for r in grupo if not r["anexo"]] or grupo
+        principal = max(principais, key=lambda r: (bool(r["ementa"]),
+                                                   bool(r["data_sancao"])))
+        # mantém a publicação mais antiga entre as completas
+        completas = [r for r in principais if r["ementa"]]
+        if completas:
+            principal = completas[0]
+        for r in grupo:
+            if r is principal:
+                continue
+            if r["anexo"]:
+                principal["anexos"].append({"titulo": r["titulo_publicacao"],
+                                            "url": r["url"],
+                                            "data_publicacao": r["data_publicacao"]})
+            elif (not r["ementa"] or not principal["ementa"]
+                  or diario_vinculo._similaridade(r["ementa"], principal["ementa"]) >= 0.8):
+                principal["republicacoes"].append(
+                    {"url": r["url"], "data_publicacao": r["data_publicacao"],
+                     "edicao": r["edicao"]})
+            else:
+                conflitos.append({"lei": f"{numero}/{ano}",
+                                  "publicacoes": [principal["publicacao_id"],
+                                                  r["publicacao_id"]],
+                                  "motivo": "mesmo número/ano com ementas diferentes"})
+                principal["republicacoes"].append(
+                    {"url": r["url"], "data_publicacao": r["data_publicacao"],
+                     "edicao": r["edicao"]})
+        principal.pop("anexo", None)
+        leis.append(principal)
+    # erratas restantes ligadas à lei citada
+    por_chave = {(l["numero"], l["ano"]): l for l in leis}
+    erratas_aplicadas = 0
+    for e in erratas:
+        for citada in e["errata"].get("leis_citadas", []):
+            lei = por_chave.get((citada["numero"], citada["ano"]))
+            if lei and not any(x["url"] == e["url"] for x in lei["erratas"]):
+                lei["erratas"].append({"url": e["url"],
+                                       "data_publicacao": e.get("data_publicacao"),
+                                       "trecho": e["errata"].get("trecho")})
+                erratas_aplicadas += 1
+    lacunas = {}
+    for ano in sorted({l["ano"] for l in leis}):
+        nums = {l["numero"] for l in leis if l["ano"] == ano}
+        if nums:
+            lacunas[str(ano)] = [n for n in range(min(nums), max(nums) + 1)
+                                 if n not in nums]
+    leis.sort(key=lambda l: (l["ano"], l["numero"]))
+    return leis, erratas, conflitos, lacunas, diario
+
 
 def montar_materias(materias, tipos, autores_todos, autor_para_parl, nome_de,
                     sessoes, meta_coleta):
@@ -528,6 +683,46 @@ def montar_materias(materias, tipos, autores_todos, autor_para_parl, nome_de,
         else:
             pareceres_sem_vinculo += 1
     materia_por_id = {m["id"]: m for m in materias}
+    # --- Diário Oficial: leis publicadas, vínculo com projeto aprovado,
+    # audiências convocadas e aprovados aguardando publicação.
+    leis_diario, erratas_diario, conflitos_diario, lacunas_diario, diario_bruto = _leis_diario()
+    candidatos = []
+    for m in materias:
+        sigla = sigla_de.get(m["tipo"])
+        if sigla not in ("PLO", "PLC"):
+            continue
+        resultados = [x for x in pauta_por.get(m["id"], []) if x["resultado"]]
+        if resultados and norm(resultados[-1]["resultado"]).startswith("aprovad"):
+            candidatos.append({"id": m["id"], "sigla": sigla, "ano": m["ano"],
+                               "numero": m["numero"], "ementa": m.get("ementa") or "",
+                               "data_aprovacao": resultados[-1]["data"]})
+    vinculos, conflitos_vinculo = diario_vinculo.vincular(leis_diario, candidatos)
+    lei_por_materia = {}
+    for lei in leis_diario:
+        v = vinculos.get((lei["numero"], lei["ano"]))
+        lei["vinculo"] = v
+        if v:
+            lei_por_materia[v["materia_id"]] = {**lei, "nivel": v["nivel"],
+                                               "escore": v["escore"]}
+    audiencias_diario = _audiencias_diario(materias, tipos)
+    audiencias_por_materia = collections.defaultdict(list)
+    for a in audiencias_diario:
+        if a["materia_id"]:
+            audiencias_por_materia[a["materia_id"]].append(a)
+    aguardando_pub = []
+    for cand in candidatos:
+        if cand["id"] in lei_por_materia:
+            continue
+        m = materia_por_id[cand["id"]]
+        aguardando_pub.append({
+            "materia_id": cand["id"], "titulo": m["__str__"],
+            "tipo_sigla": cand["sigla"], "numero": cand["numero"],
+            "ano": cand["ano"], "ementa": (m.get("ementa") or "").strip(),
+            "data_aprovacao": cand["data_aprovacao"],
+            "dias_desde_aprovacao": _dias(cand["data_aprovacao"], hoje),
+            "url": f"{SAPL}/materia/{cand['id']}",
+        })
+    aguardando_pub.sort(key=lambda x: x["data_aprovacao"] or "")
     indice, detalhe = [], {2025: {}, 2026: {}}
     cont = collections.Counter()
     for m in sorted(materias, key=lambda x: (x.get("data_apresentacao") or "", x["id"]), reverse=True):
@@ -579,6 +774,12 @@ def montar_materias(materias, tipos, autores_todos, autor_para_parl, nome_de,
             "n_pareceres": len(pareceres_ligados.get(m["id"], [])) +
                 sum(1 for d in docs_por.get(m["id"], []) if d["tipo"] in (1, 17, 18)),
             "n_pautas": len(pauta),
+            "lei_resultante": (
+                {k: lei_por_materia[m["id"]].get(k) for k in
+                 ("numero", "ano", "tipo", "data_sancao", "formula",
+                  "data_publicacao", "edicao", "url", "nivel", "escore")}
+                if m["id"] in lei_por_materia else None),
+            "aguardando_publicacao": m["id"] in {a["materia_id"] for a in aguardando_pub},
         }
         indice.append(entrada)
         detalhe.setdefault(m["ano"], {})[str(m["id"])] = {
@@ -605,6 +806,8 @@ def montar_materias(materias, tipos, autores_todos, autor_para_parl, nome_de,
                  "url": f"{SAPL}/materia/{pid}", "vinculo": "inferido_pela_ementa"}
                 for pid in pareceres_ligados.get(m["id"], [])],
             "pautas": pauta,
+            "lei_resultante": lei_por_materia.get(m["id"]),
+            "audiencias": audiencias_por_materia.get(m["id"], []),
         }
     meta = {"coletado_em": meta_coleta["coletado_em"], "conferido_em": hoje,
             "total_materias": len(indice),
@@ -619,13 +822,47 @@ def montar_materias(materias, tipos, autores_todos, autor_para_parl, nome_de,
             "por_categoria": dict(collections.Counter(
                 c for e in indice for c in e["categorias"])),
             "por_situacao_fonte": dict(collections.Counter(
-                e["situacao_fonte"] for e in indice))}
+                e["situacao_fonte"] for e in indice)),
+            "leis_publicadas": len(leis_diario),
+            "vinculos_confirmados": sum(1 for v in vinculos.values()
+                                        if v["nivel"] == "confirmado"),
+            "vinculos_provaveis": sum(1 for v in vinculos.values()
+                                      if v["nivel"] == "provavel"),
+            "leis_sem_vinculo": len(leis_diario) - len(vinculos),
+            "aguardando_publicacao": len(aguardando_pub),
+            "audiencias_diario": len(audiencias_diario)}
     with open(os.path.join(SITE, "materias.json"), "w", encoding="utf-8") as f:
         json.dump({"meta": meta, "materias": indice}, f, ensure_ascii=False)
     for ano, mapa in detalhe.items():
         with open(os.path.join(SITE, f"materias-detalhe-{ano}.json"), "w", encoding="utf-8") as f:
             json.dump({"meta": {"ano": ano, "coletado_em": meta_coleta["coletado_em"]},
                        "detalhe": mapa}, f, ensure_ascii=False)
+    diario_meta = {
+        "coletado_em": diario_bruto.get("meta", {}).get("coletado_em"),
+        "conferido_em": hoje,
+        "status_coleta": diario_bruto.get("meta", {}).get("status", "sem_dados"),
+        "marca_dagua": diario_bruto.get("meta", {}).get("marca_dagua"),
+        "leis": len(leis_diario),
+        "leis_por_ano": dict(collections.Counter(str(l["ano"]) for l in leis_diario)),
+        "vinculos_confirmados": meta["vinculos_confirmados"],
+        "vinculos_provaveis": meta["vinculos_provaveis"],
+        "leis_sem_vinculo": meta["leis_sem_vinculo"],
+        "aguardando_publicacao": len(aguardando_pub),
+        "audiencias": len(audiencias_diario),
+        "audiencias_futuras": sum(1 for a in audiencias_diario
+                                  if (a["data_evento"] or "") >= hoje),
+        "erratas": len(erratas_diario),
+        "conflitos": conflitos_diario + conflitos_vinculo,
+        "lacunas_numeracao": lacunas_diario,
+        "fonte": "https://diario.parademinas.mg.gov.br",
+    }
+    with open(os.path.join(SITE, "diario.json"), "w", encoding="utf-8") as f:
+        json.dump({"meta": diario_meta, "leis": leis_diario,
+                   "audiencias": audiencias_diario,
+                   "aguardando_publicacao": aguardando_pub,
+                   "publicacoes": diario_bruto.get("publicacoes", [])},
+                  f, ensure_ascii=False)
+    print("diario.json:", json.dumps(diario_meta, ensure_ascii=False)[:600])
     print("materias.json:", json.dumps(meta, ensure_ascii=False))
     return meta
 
@@ -811,7 +1048,7 @@ def main():
     repetidos.sort(key=lambda r: -r["count"])
 
     metodologia = """<ul>
-<li><strong>Fonte única:</strong> API pública do SAPL da Câmara. Cada número tem link para a fonte oficial.</li>
+<li><strong>Fontes oficiais:</strong> API pública do SAPL da Câmara e Diário Oficial Eletrônico do Município. Cada número tem link para a fonte.</li>
 <li><strong>Presença (conta nossa sobre dado oficial):</strong> sessões da legislatura atual com lista de presença registrada;
 presente = nome na lista oficial da sessão. Ausência é cruzada com justificativa registrada.
 Sessão sem lista não conta como falta de ninguém.</li>
@@ -842,7 +1079,8 @@ nossas sobre os dados oficiais, sempre com link para conferir na fonte.</li>
 <li><strong>Agenda da Câmara:</strong> próximas sessões e reuniões de comissões são apenas as já cadastradas
 no SAPL na data da coleta. Sessão futura pode ainda não estar cadastrada; ausência na lista não prova que
 não haverá reunião. A Agenda de Eventos do site oficial da Câmara não tem fonte estruturada (API/RSS) e é
-apenas ligada, não coletada. Audiências públicas no SAPL estão paradas em 2018 e não são exibidas como agenda.</li>
+apenas ligada, não coletada. Audiências públicas vêm das convocações do Diário Oficial,
+porque o módulo de audiências do SAPL está parado em 2018.</li>
 <li><strong>Comissões:</strong> membros, cargos e reuniões vêm do SAPL. Presença em reunião de comissão não
 é campo estruturado (só consta na ata da reunião); por isso o Radar mostra a reunião cadastrada da comissão
 sem afirmar que o vereador esteve presente.</li>
@@ -883,8 +1121,23 @@ atualização dos módulos do SAPL. Os números e datas são contados diariament
 nosso, sobre o fato, sem alvo pessoal. Módulo vazio pode significar cadastro não alimentado ou fato que
 não existe (ex.: nenhuma frente parlamentar criada) — o texto distingue os casos. Nenhum número das
 fichas depende dessa seção.</li>
-<li><strong>Lei resultante:</strong> o cadastro de normas do SAPL não recebe as leis novas, então
-sanção, promulgação e número final da lei podem não aparecer aqui depois da aprovação na Câmara.</li>
+<li><strong>Leis publicadas (Diário Oficial):</strong> número, ementa, sanção ou promulgação, edição e
+link vêm do Diário Oficial do Município, coletado diariamente nas categorias de lei, erratas de lei e
+convocações de audiência pública. Republicação e anexo não viram lei nova; errata que renumera corrige
+o registro. Leis de títulos honoríficos podem sair em “extrato de leis”, várias num ato só, sem texto
+individual localizado.</li>
+<li><strong>Vínculo lei ↔ projeto (conta nossa, inferência):</strong> a lei publicada não cita o projeto
+de origem. O Radar cruza ementa, tipo (ordinária/complementar), ano e cronologia com os projetos
+aprovados no SAPL e declara o nível: confirmado (ementa idêntica ou quase, candidato único), provável
+(semelhança alta com ementa genérica ou concorrência — não é fato) ou sem vínculo seguro. Atribuição é
+um-para-um; conflito fica registrado e não força ligação.</li>
+<li><strong>Aprovado aguardando publicação:</strong> projeto de lei aprovado em sessão e sem lei
+localizada no Diário até a última coleta. Ausência no Diário não prova veto nem arquivamento: sanção,
+veto, promulgação ou publicação podem estar em curso, fora do recorte coletado ou em ato não localizado.
+O tempo mostrado conta desde a última aprovação registrada em sessão.</li>
+<li><strong>Audiências públicas (Diário Oficial):</strong> data, hora, local, tema e projeto citado vêm
+da convocação publicada; errata de horário é aplicada e mostrada. Convocação não prova que a audiência
+aconteceu nem quem participou.</li>
 </ul>"""
 
     data = {
@@ -903,10 +1156,11 @@ sanção, promulgação e número final da lei podem não aparecer aqui depois d
         _load_opt("autores.json", []), nome_de, [m["parlamentar"] for m in mandatos],
         presencas, pres_od, justs, votos, meta_coleta)
     data["meta"]["sessoes_detalhe"] = meta_sessoes
-    data["meta"]["agenda"] = montar_agenda(sessoes, nome_de, meta_coleta)
     data["meta"]["materias"] = montar_materias(
         materias, tipos, _load_opt("autores.json", []), autor_para_parl,
         nome_de, sessoes, meta_coleta)
+    data["meta"]["agenda"] = montar_agenda(sessoes, nome_de, meta_coleta,
+                                           materias, tipos)
     data["meta"]["sapl"] = montar_sapl(sessoes, meta_coleta)
     with open(os.path.join(SITE, "data.json"), "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False)

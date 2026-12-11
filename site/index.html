@@ -4,19 +4,20 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Radar de Pará de Minas — o que cada vereador faz</title>
-<meta name="description" content="Presença, propostas, votos e sessões da Câmara de Pará de Minas-MG: pauta, decisões, atas e vídeos, só com dados oficiais (SAPL).">
+<meta name="description" content="Presença, propostas, votos e sessões da Câmara de Pará de Minas-MG: pauta, decisões, atas e vídeos, com dados oficiais (SAPL e Diário Oficial).">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header>
   <h1>Radar de Pará de Minas</h1>
   <p class="sub">O que cada vereador faz e o que acontece em cada sessão: presença, propostas,
-  pauta, decisões, votos, atas e vídeos. Dados oficiais da Câmara Municipal, sem nota. A única opinião fica confinada à seção “O SAPL por dentro”.</p>
+  pauta, decisões, votos, atas e vídeos. Dados oficiais da Câmara Municipal e do Diário Oficial, sem nota. A única opinião fica confinada à seção “O SAPL por dentro”.</p>
   <p class="meta" id="meta"></p>
   <nav>
     <a href="#vereadores">Vereadores</a>
     <a href="#sessoes">Sessões</a>
     <a href="#materias">Matérias da Câmara</a>
+    <a href="#leis">Leis publicadas</a>
     <a href="#agenda">Agenda da Câmara</a>
     <a href="#busca">Buscar bairro ou rua</a>
     <a href="#repetidos">Pedidos que voltam</a>
@@ -90,10 +91,40 @@
     <div id="materia-conteudo"></div>
   </section>
 
+  <section id="leis">
+    <h2>Leis publicadas no Diário Oficial</h2>
+    <p>O que virou lei depois da aprovação na Câmara, segundo o
+    <strong>Diário Oficial do Município</strong>: número, sanção ou promulgação, edição e link oficial.
+    A lei publicada não cita o projeto de origem, então o vínculo com o projeto do SAPL é feito por
+    ementa, tipo e datas, com nível declarado: <strong>confirmado</strong>, <strong>provável</strong>
+    (com ressalva, não é fato) ou <strong>sem vínculo seguro</strong>.
+    Projeto aprovado sem lei localizada aparece como aguardando publicação — ausência no Diário
+    <strong>não prova veto nem arquivamento</strong>.</p>
+    <p class="meta" id="leis-meta">Carregando as leis…</p>
+    <div class="busca-box" style="flex-wrap:wrap">
+      <input id="lei-q" type="search" placeholder="Buscar na ementa ou número…" autocomplete="off">
+      <select id="lei-ano" aria-label="Ano"><option value="">2025 e 2026</option>
+        <option value="2026">2026</option><option value="2025">2025</option></select>
+      <select id="lei-tipo" aria-label="Tipo"><option value="">Ordinárias e complementares</option>
+        <option value="ordinaria">Ordinária</option><option value="complementar">Complementar</option></select>
+      <select id="lei-vinculo" aria-label="Vínculo">
+        <option value="">Todos os vínculos</option>
+        <option value="confirmado">Vínculo confirmado</option>
+        <option value="provavel">Vínculo provável</option>
+        <option value="sem">Sem vínculo seguro</option>
+        <option value="aguardando">Aprovados aguardando publicação</option>
+      </select>
+    </div>
+    <div id="lista-leis"></div>
+    <button id="lei-mais" type="button" hidden>Mostrar mais</button>
+  </section>
+
   <section id="agenda">
     <h2>Agenda da Câmara</h2>
     <p>Próximas sessões e reuniões de comissões <strong>já cadastradas no SAPL</strong>.
     Sessão futura pode ainda não estar cadastrada — ausência aqui não prova que não haverá reunião.
+    <strong>Audiências públicas</strong> vêm das convocações publicadas no Diário Oficial, já que o
+    módulo de audiências do SAPL não é alimentado desde 2018.
     Solenidades e eventos institucionais ficam na Agenda de Eventos do site oficial da Câmara,
     que não tem fonte estruturada para coleta automática e por isso é apenas ligada abaixo.</p>
     <p class="meta" id="agenda-meta">Carregando a agenda…</p>
@@ -144,8 +175,9 @@
 </main>
 
 <footer>
-  <p>Fonte de todos os dados: Sistema de Apoio ao Processo Legislativo (SAPL) da
-  Câmara Municipal de Pará de Minas-MG. Este site não é da Câmara nem da Prefeitura.</p>
+  <p>Fontes dos dados: Sistema de Apoio ao Processo Legislativo (SAPL) da
+  Câmara Municipal e Diário Oficial Eletrônico do Município de Pará de Minas-MG.
+  Este site não é da Câmara nem da Prefeitura.</p>
 </footer>
 <script src="app.js"></script>
 </body>

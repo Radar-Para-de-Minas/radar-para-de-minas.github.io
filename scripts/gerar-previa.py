@@ -25,6 +25,7 @@ def main():
         "__RADAR_DETALHE_2025__": json.loads(ler("materias-detalhe-2025.json")),
         "__RADAR_DETALHE_2026__": json.loads(ler("materias-detalhe-2026.json")),
         "__RADAR_SAPL__": json.loads(ler("sapl.json")),
+        "__RADAR_DIARIO__": json.loads(ler("diario.json")),
     }
     embutido = "<script>window." + ";window.".join(
         f"{k}={json.dumps(v, ensure_ascii=False).replace(chr(60)+'/script', chr(60)+'\\\\/script')}" for k, v in dados.items()) + ";</script>"

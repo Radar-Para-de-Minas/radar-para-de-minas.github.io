@@ -16,6 +16,8 @@ let materiasCarregando = null;
 const detalheCache = {};
 let SP = null; // sapl.json, carregado sob demanda
 let saplCarregando = null;
+let DI = null; // diario.json, carregado sob demanda
+let diarioCarregando = null;
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const norm = s => String(s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
@@ -327,7 +329,24 @@ function renderAgenda() {
       <p class="meta">Presença em reunião de comissão não é campo estruturado no SAPL; consta só na ata de cada reunião.</p>
       <p><a class="fonte" href="${esc(c.url)}" target="_blank" rel="noopener">comissão no SAPL</a></p>
     </details>`).join("");
+  const hojeISO = new Date().toISOString().slice(0, 10);
+  const aud = A.audiencias || [];
+  const audFut = aud.filter(a => (a.data_evento || "") >= hojeISO);
+  const audPass = aud.filter(a => (a.data_evento || "") < hojeISO).reverse();
+  const audHTML = a => `<div class="rep"><strong>Audiência pública</strong>
+    ${a.edital ? `nº ${a.edital.numero}/${a.edital.ano} ` : ""}— ${esc(a.orgao || "")}<br>
+    ${a.data_evento ? fmtData(a.data_evento) : "data não localizada no edital"}${a.hora ? ` às ${esc(a.hora)}` : ""}
+    ${a.hora_original ? `<span class="meta">(horário corrigido por errata; antes ${esc(a.hora_original)})</span>` : ""}
+    ${a.local ? ` · ${esc(a.local)}` : ""}
+    <br>${esc(a.tema || "")}
+    <br>${a.materia_id ? `<a class="fonte" href="#materia-${a.materia_id}">projeto citado, no Radar</a> · ` : ""}
+    <a class="fonte" href="${esc(a.url)}" target="_blank" rel="noopener">convocação no Diário Oficial</a>
+    ${a.errata_url ? ` · <a class="fonte" href="${esc(a.errata_url)}" target="_blank" rel="noopener">errata</a>` : ""}</div>`;
   $("#agenda-conteudo").innerHTML = `
+    <h3>Audiências públicas futuras ${badge("badge-oficial", "convocadas no Diário Oficial")}</h3>
+    ${audFut.length ? audFut.map(audHTML).join("")
+      : `<p>${badge("badge-sem", "nenhuma audiência futura localizada no Diário Oficial")}
+         na conferência de ${fmtData(m.conferido_em)}.</p>`}
     <h3>Próximas sessões plenárias ${badge("badge-oficial", "cadastradas no SAPL")}</h3>${prox}
     <h3>Reuniões de comissões futuras ${badge("badge-oficial", "cadastradas no SAPL")}</h3>${reunFut}
     <h3>Reuniões de comissões recentes</h3>
@@ -346,6 +365,10 @@ function renderAgenda() {
     <h3>Sessões mais recentes realizadas</h3>
     ${A.sessoes_recentes.map(s => `<div class="rep"><a href="#sessao-${s.id}">${esc(s.titulo)}</a>
       · ${fmtData(s.data)}</div>`).join("")}
+    ${audPass.length ? `<h3>Audiências públicas realizadas (convocações no Diário)</h3>
+      ${audPass.slice(0, 5).map(audHTML).join("")}
+      ${audPass.length > 5 ? `<details><summary>Ver audiências anteriores</summary>
+        ${audPass.slice(5).map(audHTML).join("")}</details>` : ""}` : ""}
     <p><a class="fonte" href="${esc(m.site_oficial)}" target="_blank" rel="noopener">
       Site oficial da Câmara — Agenda de Eventos (solenidades e eventos institucionais)</a></p>`;
 }
@@ -490,6 +513,10 @@ function materiaCardHTML(m) {
         CATEGORIAS[c] || c)).join("")}</div>
     <p>${esc(m.ementa)}</p>
     <p>${situacaoHTML(m)}</p>
+    ${m.lei_resultante ? `<p>${badge(m.lei_resultante.nivel === "confirmado" ? "badge-aprovado" : "badge-inferido",
+      `virou a Lei ${m.lei_resultante.tipo === "complementar" ? "Complementar " : ""}nº ${m.lei_resultante.numero}/${m.lei_resultante.ano} — vínculo ${m.lei_resultante.nivel}`)}
+      <a class="fonte" href="${esc(m.lei_resultante.url)}" target="_blank" rel="noopener">lei no Diário Oficial</a></p>`
+      : m.aguardando_publicacao ? `<p>${badge("badge-sem", "aprovado, aguardando publicação localizada no Diário")}</p>` : ""}
     <p class="meta">${m.n_tramitacoes} registro(s) de tramitação · ${m.n_documentos} documento(s) acessório(s) ·
     ${m.n_pareceres} parecer(es) · ${m.n_pautas} vez(es) em pauta
     ${m.texto_original ? ` · <a class="fonte" href="${esc(m.texto_original)}" target="_blank" rel="noopener">texto integral (PDF oficial)</a>` : ""}</p>
@@ -584,6 +611,28 @@ function renderMateria(id) {
         <p class="meta">“Dias sem novo registro” conta desde o último andamento localizado no SAPL.
         O Radar não prevê decisão futura nem data de votação não publicada. Depois da aprovação na Câmara,
         sanção e número final da lei podem não aparecer no SAPL, cujo cadastro de normas não recebe as leis novas.</p></div>
+        ${d.lei_resultante ? `<div class="resumo-box">
+          <p><strong>Virou a Lei ${d.lei_resultante.tipo === "complementar" ? "Complementar " : ""}nº
+          ${d.lei_resultante.numero}/${d.lei_resultante.ano}</strong>
+          ${badge(d.lei_resultante.nivel === "confirmado" ? "badge-aprovado" : "badge-inferido",
+            "vínculo " + d.lei_resultante.nivel + " pela ementa")}
+          ${d.lei_resultante.formula ? ` · ${esc(d.lei_resultante.formula)}` : ""}
+          ${d.lei_resultante.data_sancao ? ` em ${fmtData(d.lei_resultante.data_sancao)}` : ""}
+          · publicada em ${fmtData(d.lei_resultante.data_publicacao)}${d.lei_resultante.edicao
+            ? `, edição nº ${d.lei_resultante.edicao}` : ""} do Diário Oficial.
+          <a class="fonte" href="${esc(d.lei_resultante.url)}" target="_blank" rel="noopener">texto da lei no Diário</a></p>
+          <p class="meta">A lei publicada não cita o projeto de origem; o vínculo é do Radar, por ementa,
+          tipo e datas.${d.lei_resultante.nivel === "provavel"
+            ? " Vínculo provável não é fato: confira a ementa na fonte antes de afirmar." : ""}</p></div>`
+          : m.aguardando_publicacao ? `<div class="resumo-box"><p>${badge("badge-sem",
+            "aprovado, aguardando publicação localizada no Diário Oficial")}
+            <span class="meta">Ausência no Diário até a última coleta não prova veto nem arquivamento;
+            sanção, veto ou publicação podem estar em curso ou fora do recorte coletado.</span></p></div>` : ""}
+        ${(d.audiencias || []).length ? `<h3>Audiência pública sobre esta matéria</h3>
+          ${d.audiencias.map(a => `<div class="rep">${a.data_evento ? fmtData(a.data_evento) : ""}
+            ${a.hora ? `às ${esc(a.hora)}` : ""}${a.local ? ` · ${esc(a.local)}` : ""}
+            <br>${esc(a.tema || "")}
+            <br><a class="fonte" href="${esc(a.url)}" target="_blank" rel="noopener">convocação no Diário Oficial</a></div>`).join("")}` : ""}
         <div class="docs">
           ${m.texto_original ? `<a href="${esc(m.texto_original)}" target="_blank" rel="noopener">Texto integral (PDF oficial)</a>`
             : `<span class="indisponivel">Sem texto integral publicado no SAPL</span>`}
@@ -612,6 +661,81 @@ function renderMateria(id) {
       $("#materia").hidden = false;
     });
   });
+}
+
+/* Leis publicadas no Diário Oficial + aprovados aguardando publicação. */
+function carregarDiario() {
+  if (DI) return Promise.resolve(DI);
+  if (!diarioCarregando) {
+    const fonte = window.__RADAR_DIARIO__
+      ? Promise.resolve(window.__RADAR_DIARIO__)
+      : fetch("diario.json").then(r => r.json());
+    diarioCarregando = fonte.then(d => { DI = d; renderLeis(); return d; })
+      .catch(() => { $("#leis-meta").textContent = "Não foi possível carregar as leis.";
+                     diarioCarregando = null; });
+  }
+  return diarioCarregando;
+}
+
+let leiLimite = 50;
+function renderLeis() {
+  const m = DI.meta;
+  $("#leis-meta").textContent =
+    `${m.leis} leis publicadas localizadas (${Object.entries(m.leis_por_ano || {})
+      .map(([a, n]) => `${n} de ${a}`).join(", ")}) · ${m.vinculos_confirmados} vínculos confirmados · ` +
+    `${m.vinculos_provaveis} prováveis · ${m.leis_sem_vinculo} sem vínculo seguro · ` +
+    `${m.aguardando_publicacao} projetos aprovados aguardando publicação localizada. ` +
+    `Diário conferido até ${fmtData(m.marca_dagua || m.conferido_em)}.`;
+  const leiHTML = l => `<div class="item">
+    <div class="titulo">Lei ${l.tipo === "complementar" ? "Complementar " : ""}nº ${l.numero}/${l.ano}</div>
+    <div class="data">${l.formula ? esc(l.formula) : "publicada"}${l.data_sancao
+      ? ` em ${fmtData(l.data_sancao)}` : ""} · Diário de ${fmtData(l.data_publicacao)}${
+      l.edicao ? `, edição nº ${l.edicao}` : ""}${l.via_extrato ? " · publicada em extrato de leis" : ""}</div>
+    <p>${esc(l.ementa)}</p>
+    <p>${l.vinculo
+      ? `${badge(l.vinculo.nivel === "confirmado" ? "badge-aprovado" : "badge-inferido",
+          "vínculo " + l.vinculo.nivel + " pela ementa")}
+         <a class="fonte" href="#materia-${l.vinculo.materia_id}">projeto de origem no Radar</a>`
+      : badge("badge-sem", "sem vínculo seguro com projeto do SAPL")}
+    · <a class="fonte" href="${esc(l.url)}" target="_blank" rel="noopener">texto no Diário Oficial</a>
+    ${(l.erratas || []).map(e => ` · <a class="fonte" href="${esc(e.url)}" target="_blank" rel="noopener">errata</a>`).join("")}
+    ${(l.republicacoes || []).length ? ` <span class="meta">(republicada ${l.republicacoes.length} vez(es))</span>` : ""}</p>
+  </div>`;
+  const aguardHTML = a => `<div class="item">
+    <div class="titulo"><a href="#materia-${a.materia_id}">${esc(a.titulo)}</a></div>
+    <div class="data">aprovado em ${fmtData(a.data_aprovacao)}${
+      a.dias_desde_aprovacao != null ? ` · há ${a.dias_desde_aprovacao} dias` : ""}</div>
+    <p>${esc(a.ementa)}</p>
+    <p>${badge("badge-sem", "aguardando publicação localizada no Diário")}
+    <span class="meta">Ausência no Diário não prova veto nem arquivamento.</span></p>
+  </div>`;
+  const desenhar = () => {
+    const q = norm($("#lei-q").value.trim());
+    const ano = $("#lei-ano").value, tipo = $("#lei-tipo").value, vinc = $("#lei-vinculo").value;
+    if (vinc === "aguardando") {
+      const lista = DI.aguardando_publicacao.filter(a =>
+        (!ano || a.ano === +ano) &&
+        (!q || norm(`${a.titulo} ${a.ementa}`).includes(q)));
+      $("#lista-leis").innerHTML =
+        `<p class="meta">${lista.length} projeto(s) aprovado(s) sem lei localizada no Diário, ` +
+        `dos mais antigos para os mais recentes.</p>` +
+        lista.slice(0, leiLimite).map(aguardHTML).join("");
+      $("#lei-mais").hidden = lista.length <= leiLimite;
+      return;
+    }
+    const lista = [...DI.leis].reverse().filter(l =>
+      (!ano || l.ano === +ano) && (!tipo || l.tipo === tipo) &&
+      (!vinc || (vinc === "sem" ? !l.vinculo : l.vinculo && l.vinculo.nivel === vinc)) &&
+      (!q || norm(`${l.numero}/${l.ano} ${l.ementa}`).includes(q)));
+    $("#lista-leis").innerHTML =
+      `<p class="meta">${lista.length} lei(s) com esses filtros, das mais recentes para as mais antigas.</p>` +
+      lista.slice(0, leiLimite).map(leiHTML).join("");
+    $("#lei-mais").hidden = lista.length <= leiLimite;
+  };
+  ["lei-q", "lei-ano", "lei-tipo", "lei-vinculo"].forEach(id =>
+    $("#" + id).addEventListener("input", () => { leiLimite = 50; desenhar(); }));
+  $("#lei-mais").addEventListener("click", () => { leiLimite += 50; desenhar(); });
+  desenhar();
 }
 
 /* O SAPL por dentro: números da coleta diária + comentário do Radar. */
@@ -695,6 +819,7 @@ function rotaSessao() {
   else if (location.hash === "#sessoes") carregarSessoes();
   else if (location.hash === "#agenda") carregarAgenda();
   else if (location.hash === "#materias") carregarMaterias();
+  else if (location.hash === "#leis") carregarDiario();
   else if (location.hash === "#sapl-por-dentro") carregarSapl();
 }
 
@@ -717,13 +842,14 @@ function rotaSessao() {
   // ou ao abrir um link direto de sessão.
   if ("IntersectionObserver" in window) {
     [["#sessoes", carregarSessoes], ["#agenda", carregarAgenda],
-     ["#materias", carregarMaterias], ["#sapl-por-dentro", carregarSapl]].forEach(([sel, fn]) => {
+     ["#materias", carregarMaterias], ["#leis", carregarDiario],
+     ["#sapl-por-dentro", carregarSapl]].forEach(([sel, fn]) => {
       new IntersectionObserver((es, obs) => {
         if (es.some(e => e.isIntersecting)) { fn(); obs.disconnect(); }
       }).observe($(sel));
     });
   } else {
-    carregarSessoes(); carregarAgenda(); carregarMaterias(); carregarSapl();
+    carregarSessoes(); carregarAgenda(); carregarMaterias(); carregarDiario(); carregarSapl();
   }
   window.addEventListener("hashchange", rotaSessao);
   rotaSessao();
