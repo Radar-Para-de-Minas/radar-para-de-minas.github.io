@@ -224,3 +224,39 @@ lei antes da dedupe, 4 erratas, 10 audiências. Incremental de teste:
   projeto: PLO 21/2025, PLO 15/2026 e PLC 9/2026.
 - **Privacidade:** nenhum e-mail, telefone ou "Publicado por" nos
   JSONs do site; só metadados da lei/audiência e link oficial.
+
+## Mudança de regime de atualização (2026-12-16)
+
+Em 16/12/2026, o robô diário do GitHub Actions falhou duas vezes:
+execução #19 (agendada, início 06:03) e #20 (manual, 07:19). Nas
+duas, a etapa de coleta morreu com timeout (30s, 3 tentativas) já
+na primeira chamada à API do SAPL
+(`parlamentares/mandato/?legislatura=43`); processamento,
+validação e publicação nem rodaram. As execuções de 12 a 15/12
+haviam concluído normalmente; o site ficou com os dados de
+15/12 (07:22).
+
+A coleta completa rodada localmente no mesmo dia (07:50–08:06)
+concluiu íntegra: 570 requisições ao SAPL sem um único retry,
+Diário Oficial ok, validação aprovada. Ou seja: API no ar e código
+correto; o que falhou foi o caminho entre o runner do GitHub e o
+SAPL (bloqueio por IP de datacenter estrangeiro, rota ou janela de
+indisponibilidade — não dá para distinguir só pelo log). O que
+faltava publicar era pequeno: nenhuma sessão, voto ou lei nova;
+6 matérias a mais e tramitações.
+
+Regime novo, aprovado em 16/12/2026:
+
+- **Verificação diária silenciosa local.** Publicação só com
+  mudança relevante: sessão nova, votação, lei publicada,
+  audiência convocada, veto ou resposta do Executivo a
+  requerimento. Tramitação miúda e matéria de rotina acumulam
+  para a próxima publicação.
+- **Robô do GitHub 1x/semana, sexta às 05:17** (Brasília), como
+  reserva. Em push para `main`, coleta e processamento são
+  pulados e publica-se os dados commitados após a validação —
+  assim a coleta local publica mesmo se o SAPL estiver
+  inacessível a partir do runner.
+- **`coletar.py` mais paciente:** 5 tentativas com esperas de
+  30s, 1min, 2min e 4min entre elas (janela ~8min), timeout de
+  30s por tentativa mantido.

@@ -199,7 +199,7 @@ function itemHTML(it) {
 function ataHTML(s) {
   if (!s.ata_url) {
     return `<p>${badge("badge-sem", "ata ainda não publicada no SAPL")}
-      Quando a Câmara publicar, os trechos de discussão aparecem aqui automaticamente.
+      Quando a Câmara publicar, os trechos de discussão aparecem aqui na próxima atualização do site.
       Enquanto isso, confira o vídeo e o resumo oficial da sessão.</p>`;
   }
   if (s.ata.status !== "extraida" || !s.ata.secoes.length) {
@@ -738,7 +738,7 @@ function renderLeis() {
   desenhar();
 }
 
-/* O SAPL por dentro: números da coleta diária + comentário do Radar. */
+/* O SAPL por dentro: números da verificação + comentário do Radar. */
 function carregarSapl() {
   if (SP) return Promise.resolve(SP);
   if (!saplCarregando) {
@@ -754,7 +754,7 @@ function carregarSapl() {
 
 function renderSapl() {
   const d = SP, anos = n => n == null ? "" : ` (${(n / 365).toFixed(1).replace(".", ",")} anos)`;
-  $("#sapl-meta").textContent = `Contadores conferidos na coleta de ${fmtData(d.meta.conferido_em)}.`;
+  $("#sapl-meta").textContent = `Contadores conferidos na verificação de ${fmtData(d.meta.conferido_em)}.`;
   const card = (titulo, fato, comentario) => `<div class="sapl-card">
     <div class="titulo">${esc(titulo)}</div><p>${fato}</p>
     <p>${badge("badge-comentario", "comentário do Radar")} ${comentario}</p></div>`;

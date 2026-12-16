@@ -1049,6 +1049,7 @@ def main():
 
     metodologia = """<ul>
 <li><strong>Fontes oficiais:</strong> API pública do SAPL da Câmara e Diário Oficial Eletrônico do Município. Cada número tem link para a fonte.</li>
+<li><strong>Atualização:</strong> as fontes oficiais são verificadas diariamente e o site é atualizado quando há mudança relevante (sessão, votação, lei publicada, audiência convocada, veto ou resposta do Executivo). Mudança miúda de tramitação ou matéria de rotina entra na atualização seguinte.</li>
 <li><strong>Presença (conta nossa sobre dado oficial):</strong> sessões da legislatura atual com lista de presença registrada;
 presente = nome na lista oficial da sessão. Ausência é cruzada com justificativa registrada.
 Sessão sem lista não conta como falta de ninguém.</li>
@@ -1077,7 +1078,7 @@ Vídeo é link para a gravação oficial; nenhuma transcrição do vídeo é apr
 <li><strong>Contas do Radar:</strong> totais por sessão (itens, aprovados, rejeitados, presentes) são somas
 nossas sobre os dados oficiais, sempre com link para conferir na fonte.</li>
 <li><strong>Agenda da Câmara:</strong> próximas sessões e reuniões de comissões são apenas as já cadastradas
-no SAPL na data da coleta. Sessão futura pode ainda não estar cadastrada; ausência na lista não prova que
+no SAPL na data da última verificação. Sessão futura pode ainda não estar cadastrada; ausência na lista não prova que
 não haverá reunião. A Agenda de Eventos do site oficial da Câmara não tem fonte estruturada (API/RSS) e é
 apenas ligada, não coletada. Audiências públicas vêm das convocações do Diário Oficial,
 porque o módulo de audiências do SAPL está parado em 2018.</li>
@@ -1090,8 +1091,9 @@ e falas registradas nas atas extraídas. Não é a agenda completa do vereador n
 atendimentos no gabinete, visitas e reuniões externas podem não aparecer nas fontes oficiais consultadas.</li>
 <li><strong>Matérias da Câmara:</strong> todas as matérias de 2025 e 2026, de qualquer autor —
 vereadores, Executivo Municipal, comissões, Mesa, Procuradoria e órgãos. Projetos do Executivo ficam
-separados da produção individual dos vereadores. O robô atualiza andamento, pauta e votações quando o
-SAPL registra; o Radar não prevê decisão futura nem data de votação não publicada.</li>
+separados da produção individual dos vereadores. Andamento, pauta e votações entram no site
+quando a verificação diária encontra mudança relevante no SAPL; o Radar não prevê decisão futura
+nem data de votação não publicada.</li>
 <li><strong>Situação e tramitação:</strong> o campo de resultado da matéria vem vazio do SAPL, então a
 situação mostrada é derivada, nesta ordem: último registro de tramitação; se não houver, última votação
 registrada em sessão; se não houver nenhum dos dois, “sem tramitação registrada no SAPL”. A tramitação
@@ -1117,12 +1119,12 @@ estar desatualizados na fonte. Nenhum telefone ou e-mail pessoal é publicado.</
 como texto livre na descrição, datado, e são exibidas como tal. Finalidade, local e periodicidade das
 comissões são o texto cadastrado; campo vazio é mostrado como não informado.</li>
 <li><strong>“O SAPL por dentro” (comentário do Radar):</strong> seção separada de opinião sobre a
-atualização dos módulos do SAPL. Os números e datas são contados diariamente na coleta; o comentário é
+atualização dos módulos do SAPL. Os números e datas são contados na verificação das fontes oficiais; o comentário é
 nosso, sobre o fato, sem alvo pessoal. Módulo vazio pode significar cadastro não alimentado ou fato que
 não existe (ex.: nenhuma frente parlamentar criada) — o texto distingue os casos. Nenhum número das
 fichas depende dessa seção.</li>
 <li><strong>Leis publicadas (Diário Oficial):</strong> número, ementa, sanção ou promulgação, edição e
-link vêm do Diário Oficial do Município, coletado diariamente nas categorias de lei, erratas de lei e
+link vêm do Diário Oficial do Município, conferido na verificação diária nas categorias de lei, erratas de lei e
 convocações de audiência pública. Republicação e anexo não viram lei nova; errata que renumera corrige
 o registro. Leis de títulos honoríficos podem sair em “extrato de leis”, várias num ato só, sem texto
 individual localizado.</li>
@@ -1132,8 +1134,8 @@ aprovados no SAPL e declara o nível: confirmado (ementa idêntica ou quase, can
 (semelhança alta com ementa genérica ou concorrência — não é fato) ou sem vínculo seguro. Atribuição é
 um-para-um; conflito fica registrado e não força ligação.</li>
 <li><strong>Aprovado aguardando publicação:</strong> projeto de lei aprovado em sessão e sem lei
-localizada no Diário até a última coleta. Ausência no Diário não prova veto nem arquivamento: sanção,
-veto, promulgação ou publicação podem estar em curso, fora do recorte coletado ou em ato não localizado.
+localizada no Diário até a última verificação. Ausência no Diário não prova veto nem arquivamento: sanção,
+veto, promulgação ou publicação podem estar em curso, fora do recorte consultado ou em ato não localizado.
 O tempo mostrado conta desde a última aprovação registrada em sessão.</li>
 <li><strong>Audiências públicas (Diário Oficial):</strong> data, hora, local, tema e projeto citado vêm
 da convocação publicada; errata de horário é aplicada e mostrada. Convocação não prova que a audiência

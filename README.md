@@ -82,13 +82,24 @@ Site: https://radar-para-de-minas.github.io/
   medida de cumprimento: atendimentos no gabinete, visitas e
   reuniões externas podem não aparecer nas fontes oficiais.
 
-## Atualização automática
+## Atualização
 
-O workflow `.github/workflows/publicar.yml` roda todo dia às 05:17
-(Brasília), também a cada envio para `main` e manualmente:
+Regime adotado em 16/12/2026: **verificação diária silenciosa**
+feita localmente, e o site só muda quando houver **mudança
+relevante** — sessão nova, votação, lei publicada, audiência
+convocada, veto ou resposta do Executivo a requerimento.
+Tramitação miúda e matéria de rotina acumulam e entram na próxima
+publicação. Sem mudança relevante, nada é publicado e nenhum aviso
+é gerado.
 
-1. O GitHub Actions roda `scripts/coletar.py` e
-   `scripts/processar.py`.
+O workflow `.github/workflows/publicar.yml` é a reserva: roda às
+**sextas-feiras às 05:17** (Brasília), também a cada envio para
+`main` e manualmente:
+
+1. Na execução agendada ou manual, o GitHub Actions roda
+   `scripts/coletar.py` e `scripts/processar.py`. Em envio para
+   `main` (push), coleta e processamento são pulados: publica-se os
+   dados já commitados, coletados e conferidos localmente.
 2. `scripts/validar.py` compara o resultado com a versão anterior.
    Se a coleta vier incompleta ou estranha (vereador faltando,
    queda de sessões ou queda maior que 2% em propostas/votos/itens/
@@ -96,6 +107,12 @@ O workflow `.github/workflows/publicar.yml` roda todo dia às 05:17
    versão boa.
 3. Passando nas checagens, o Actions publica `site/` no GitHub Pages
    (inclui `sessoes.json` e `agenda.json`).
+
+Motivo da mudança: em 16/12/2026 o SAPL ficou inacessível a partir
+do runner do GitHub Actions — execuções #19 (agendada) e #20
+(manual) falharam com timeout já na primeira chamada da coleta,
+enquanto a coleta local do mesmo dia rodou íntegra. Detalhe em
+`conferencia.md`.
 
 Erros ou inconformidades podem ser apontados pelo formulário ligado
 na seção “Achou um erro?” do site.

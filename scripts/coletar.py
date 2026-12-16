@@ -28,7 +28,8 @@ def get(path, params=None):
     params = dict(params or {})
     params.setdefault("page_size", 100)
     url = f"{BASE}/{path}?" + urllib.parse.urlencode(params)
-    for attempt in range(3):
+    esperas = (30, 60, 120, 240)  # entre as 5 tentativas: janela total ~8min
+    for attempt in range(5):
         try:
             req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "application/json"})
             with urllib.request.urlopen(req, timeout=30) as r:
@@ -38,7 +39,8 @@ def get(path, params=None):
             return data
         except Exception as e:
             print(f"  retry {attempt+1} {url}: {e}", file=sys.stderr)
-            time.sleep(2 * (attempt + 1))
+            if attempt < len(esperas):
+                time.sleep(esperas[attempt])
     raise RuntimeError(f"falhou: {url}")
 
 def get_all(path, params=None):
