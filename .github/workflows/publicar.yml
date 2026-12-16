@@ -4,8 +4,8 @@ on:
   push:
     branches: [main]
   schedule:
-    # 08:17 UTC = 05:17 em Brasília
-    - cron: "17 8 * * *"
+    # 08:17 UTC de sexta = 05:17 de sexta em Brasília
+    - cron: "17 8 * * 5"
   workflow_dispatch:
 
 permissions:
@@ -35,9 +35,11 @@ jobs:
           cp site/diario.json /tmp/diario-anterior.json 2>/dev/null || true
 
       - name: Coletar dados oficiais do SAPL e do Diário Oficial
+        if: github.event_name != 'push'
         run: python3 scripts/coletar.py
 
       - name: Processar e classificar
+        if: github.event_name != 'push'
         run: python3 scripts/processar.py
 
       - name: Validar antes de publicar
@@ -52,16 +54,45 @@ jobs:
           --anterior-diario /tmp/diario-anterior.json
           --novo-diario site/diario.json
 
+      - name: Verificar se houve mudança
+        id: mudanca
+        run: |
+          python3 - <<'PY'
+          import json, os
+          IGNORAR = {"coletado_em", "conferido_em", "verificado_em", "gerado_em", "data_coleta", "ultima_coleta", "collected_at", "checked_at"}
+          def limpar(v):
+              if isinstance(v, dict):
+                  return {k: limpar(x) for k, x in v.items() if k not in IGNORAR}
+              if isinstance(v, list):
+                  return [limpar(x) for x in v]
+              return v
+          def carregar(caminho):
+              try:
+                  with open(caminho, encoding="utf-8") as f:
+                      return limpar(json.load(f))
+              except (OSError, ValueError):
+                  return None
+          pares = [("site/data.json", "/tmp/data-anterior.json"), ("site/sessoes.json", "/tmp/sessoes-anterior.json"), ("site/materias.json", "/tmp/materias-anterior.json"), ("site/diario.json", "/tmp/diario-anterior.json")]
+          mudou = any(carregar(novo) != carregar(anterior) for novo, anterior in pares)
+          valor = "true" if mudou else "false"
+          print("mudou=" + valor)
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
+              f.write("mudou=" + valor + "\n")
+          PY
+
       - name: Configurar o GitHub Pages
+        if: github.event_name == 'push' || steps.mudanca.outputs.mudou == 'true'
         uses: actions/configure-pages@v5
         with:
           enablement: true
 
       - name: Preparar os arquivos do site
+        if: github.event_name == 'push' || steps.mudanca.outputs.mudou == 'true'
         uses: actions/upload-pages-artifact@v4
         with:
           path: site
 
       - name: Publicar
+        if: github.event_name == 'push' || steps.mudanca.outputs.mudou == 'true'
         id: deployment
         uses: actions/deploy-pages@v4
