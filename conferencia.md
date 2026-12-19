@@ -260,3 +260,37 @@ Regime novo, aprovado em 16/12/2026:
 - **`coletar.py` mais paciente:** 5 tentativas com esperas de
   30s, 1min, 2min e 4min entre elas (janela ~8min), timeout de
   30s por tentativa mantido.
+
+## Correção do coletor — respostas truncadas do SAPL (2026-12-19)
+
+Na verificação de 19/12/2026, a coleta via `urllib` falhou duas
+vezes com `IncompleteRead` no endpoint de parlamentares (5
+tentativas cada), junto de `RemoteDisconnected` em outras
+chamadas; `curl` e `requests` baixavam a mesma URL inteira. O
+SAPL responde com `Content-Length` e `Connection: close`, sem
+gzip nem chunked: sob instabilidade, o servidor/proxy fecha a
+conexão antes de entregar todos os bytes anunciados, e o
+`json.load` direto sobre o fluxo abortava a coleta inteira.
+
+Correção, só com biblioteca padrão (o runner do GitHub não
+garante `requests`):
+
+- `scripts/coletar.py`: leitura do corpo em blocos de 64 KB;
+  em `IncompleteRead`, aproveita o parcial e só aceita a
+  resposta se o JSON parsear completo e tiver o formato da API
+  (`results`); corpo truncado cai no retry existente (5
+  tentativas, esperas de 30s/1/2/4min). Cabeçalhos explícitos
+  `Accept-Encoding: identity` e `Connection: close`.
+- `scripts/diario.py`: mesmo padrão de leitura em blocos; se o
+  `Content-Length` anunciado for maior que o entregue, trata
+  como erro e tenta de novo, para HTML truncado não perder
+  dado em silêncio.
+
+Teste em 19/12/2026: `py_compile` nos dois scripts; endpoint
+que truncou buscado 5x sem erro; simulação de truncamento
+(parcial íntegro aceito, parcial cortado rejeitado); coleta
+completa local em ~16min, 570 requisições, **zero retries**,
+Diário ok; processamento e validação aprovados com as mesmas
+contagens do publicado no dia (89 sessões, 14.931 votos,
+4.667 matérias, 249 leis). Dados de teste não republicados;
+publicação só do código e desta nota.

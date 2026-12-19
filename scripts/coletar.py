@@ -3,7 +3,7 @@
 Uso local / futuro robô diário. Não publica nada.
 Remove contatos pessoais e metadados de assinatura antes de salvar.
 """
-import json, time, urllib.request, urllib.parse, os, datetime, sys
+import http.client, json, time, urllib.request, urllib.parse, os, datetime, sys
 
 BASE = "https://sapl.parademinas.mg.leg.br/api"
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -23,6 +23,23 @@ def clean(obj):
         return [clean(x) for x in obj]
     return obj
 
+def _ler_corpo(r):
+    """Lê o corpo em blocos. O SAPL responde com Content-Length e fecha a
+    conexão; sob instabilidade, fecha antes de entregar todos os bytes e o
+    urllib levanta IncompleteRead (visto em 2026-12-19). Nesse caso devolve
+    o parcial: quem chama só aceita se o JSON estiver completo."""
+    partes = []
+    try:
+        while True:
+            bloco = r.read(65536)
+            if not bloco:
+                break
+            partes.append(bloco)
+    except http.client.IncompleteRead as e:
+        if e.partial:
+            partes.append(e.partial)
+    return b"".join(partes)
+
 def get(path, params=None):
     global req_count
     params = dict(params or {})
@@ -31,9 +48,16 @@ def get(path, params=None):
     esperas = (30, 60, 120, 240)  # entre as 5 tentativas: janela total ~8min
     for attempt in range(5):
         try:
-            req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "application/json"})
+            req = urllib.request.Request(url, headers={
+                "User-Agent": UA, "Accept": "application/json",
+                "Accept-Encoding": "identity", "Connection": "close"})
             with urllib.request.urlopen(req, timeout=30) as r:
-                data = json.load(r)
+                corpo = _ler_corpo(r)
+            # Só aceita JSON completo e no formato da API; corpo truncado
+            # falha aqui e cai no retry, nunca entra dado pela metade.
+            data = json.loads(corpo.decode("utf-8"))
+            if not isinstance(data, dict) or "results" not in data:
+                raise ValueError("resposta fora do formato da API")
             req_count += 1
             time.sleep(DELAY)
             return data

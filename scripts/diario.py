@@ -14,6 +14,7 @@ Só biblioteca padrão.
 """
 import datetime
 import html as html_mod
+import http.client
 import json
 import os
 import re
@@ -43,10 +44,27 @@ def _fetch(url):
     ultimo = None
     for tentativa in range(3):
         try:
-            req = urllib.request.Request(
-                url, headers={"User-Agent": UA, "Accept": "text/html"})
+            req = urllib.request.Request(url, headers={
+                "User-Agent": UA, "Accept": "text/html",
+                "Accept-Encoding": "identity", "Connection": "close"})
             with urllib.request.urlopen(req, timeout=60) as r:
-                corpo = r.read().decode("utf-8", "replace")
+                esperado = r.headers.get("Content-Length")
+                partes = []
+                try:
+                    while True:
+                        bloco = r.read(65536)
+                        if not bloco:
+                            break
+                        partes.append(bloco)
+                except http.client.IncompleteRead as e:
+                    if e.partial:
+                        partes.append(e.partial)
+                bruto = b"".join(partes)
+            # HTML truncado perderia dado em silêncio: se o servidor
+            # anunciou um tamanho e entregou menos, é erro e tenta de novo.
+            if esperado is not None and len(bruto) < int(esperado):
+                raise http.client.IncompleteRead(bruto, int(esperado))
+            corpo = bruto.decode("utf-8", "replace")
             req_count += 1
             time.sleep(DELAY)
             return corpo
