@@ -18,6 +18,8 @@ import http.client
 import json
 import os
 import re
+import shutil
+import subprocess
 import sys
 import time
 import unicodedata
@@ -39,32 +41,54 @@ def norm(s):
         "ascii", "ignore").decode().lower()
 
 
+CURL = shutil.which("curl")
+
+
+def _baixar(url, timeout=60):
+    """Transporte principal: curl (aqui e no runner ubuntu do Actions).
+    O servidor da Câmara trunca respostas ao urllib de forma sistemática
+    (visto no SAPL em 2026-12-20); curl baixa íntegro. urllib é só
+    fallback sem curl, mantendo a checagem de Content-Length para HTML
+    truncado não perder dado em silêncio. Erro/truncamento levanta
+    exceção e cai no retry de quem chama."""
+    if CURL:
+        proc = subprocess.run(
+            [CURL, "--fail", "--silent", "--show-error", "--compressed",
+             "--max-time", str(timeout), "-A", UA,
+             "-H", "Accept: text/html", url],
+            capture_output=True, timeout=timeout + 15)
+        if proc.returncode != 0:
+            raise RuntimeError(
+                f"curl saiu {proc.returncode}: "
+                f"{proc.stderr.decode('utf-8', 'replace').strip()[:200]}")
+        return proc.stdout
+    req = urllib.request.Request(url, headers={
+        "User-Agent": UA, "Accept": "text/html",
+        "Accept-Encoding": "identity", "Connection": "close"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        esperado = r.headers.get("Content-Length")
+        partes = []
+        try:
+            while True:
+                bloco = r.read(65536)
+                if not bloco:
+                    break
+                partes.append(bloco)
+        except http.client.IncompleteRead as e:
+            if e.partial:
+                partes.append(e.partial)
+        bruto = b"".join(partes)
+    if esperado is not None and len(bruto) < int(esperado):
+        raise http.client.IncompleteRead(bruto, int(esperado))
+    return bruto
+
+
 def _fetch(url):
     global req_count
     ultimo = None
     for tentativa in range(3):
         try:
-            req = urllib.request.Request(url, headers={
-                "User-Agent": UA, "Accept": "text/html",
-                "Accept-Encoding": "identity", "Connection": "close"})
-            with urllib.request.urlopen(req, timeout=60) as r:
-                esperado = r.headers.get("Content-Length")
-                partes = []
-                try:
-                    while True:
-                        bloco = r.read(65536)
-                        if not bloco:
-                            break
-                        partes.append(bloco)
-                except http.client.IncompleteRead as e:
-                    if e.partial:
-                        partes.append(e.partial)
-                bruto = b"".join(partes)
-            # HTML truncado perderia dado em silêncio: se o servidor
-            # anunciou um tamanho e entregou menos, é erro e tenta de novo.
-            if esperado is not None and len(bruto) < int(esperado):
-                raise http.client.IncompleteRead(bruto, int(esperado))
-            corpo = bruto.decode("utf-8", "replace")
+            corpo = _baixar(url, timeout=60).decode("utf-8", "replace")
             req_count += 1
             time.sleep(DELAY)
             return corpo

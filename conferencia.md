@@ -294,3 +294,31 @@ Diário ok; processamento e validação aprovados com as mesmas
 contagens do publicado no dia (89 sessões, 14.931 votos,
 4.667 matérias, 249 leis). Dados de teste não republicados;
 publicação só do código e desta nota.
+
+## Troca do transporte do coletor (2026-12-21)
+
+A correção de 19/12 (leitura em blocos + retry sobre urllib) foi
+insuficiente: na verificação de 20/12/2026 o SAPL truncou as
+respostas ao urllib de forma sistemática (IncompleteRead em
+~48–52 KB, nas 5 tentativas), enquanto requests/curl baixaram a
+mesma URL íntegra 3/3. Não era instabilidade aleatória: é
+incompatibilidade sistemática entre o urllib e o servidor.
+
+Correção aprovada por Dr. Filipe em 21/12/2026: transporte HTTP
+trocado para curl via subprocess em `scripts/coletar.py` e
+`scripts/diario.py` (curl existe aqui e no runner ubuntu do
+GitHub Actions; sem dependência de requests). urllib fica só como
+fallback se curl não existir. Mantidos User-Agent, timeout por
+tentativa, retries espaçados, validação de JSON completo/formato
+e contagem de requisições. curl com `--fail --silent
+--show-error --compressed --max-time`; erro ou corpo truncado cai
+no retry, nunca entra dado pela metade.
+
+Teste em 21/12/2026: `py_compile` nos dois scripts; endpoints que
+truncavam (sessões e parlamentares) buscados 3x cada, íntegros;
+coleta completa em ~17min, 570 requisições ao SAPL, **zero
+retries**, Diário ok; processamento e validação aprovados com as
+mesmas contagens do publicado (89 sessões, 14.931 votos, 4.667
+matérias, 249 leis, 10 audiências). Sem mudança relevante: dados
+de teste não republicados, `site/` restaurado ao publicado.
+Publicação só do código e desta nota.

@@ -3,7 +3,7 @@
 Uso local / futuro robô diário. Não publica nada.
 Remove contatos pessoais e metadados de assinatura antes de salvar.
 """
-import http.client, json, time, urllib.request, urllib.parse, os, datetime, sys
+import http.client, json, shutil, subprocess, time, urllib.request, urllib.parse, os, datetime, sys
 
 BASE = "https://sapl.parademinas.mg.leg.br/api"
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -40,6 +40,33 @@ def _ler_corpo(r):
             partes.append(e.partial)
     return b"".join(partes)
 
+CURL = shutil.which("curl")
+
+def _baixar(url, accept, timeout=30):
+    """Baixa o corpo da resposta. Transporte principal: curl (presente
+    aqui e no runner ubuntu do GitHub Actions). Motivo (2026-12-20): o
+    SAPL trunca sistematicamente as respostas ao urllib (IncompleteRead
+    em ~48-52 KB, nas 5 tentativas), enquanto curl/requests baixam a
+    mesma URL íntegra. urllib fica só como fallback sem curl.
+    Corpo truncado/erro HTTP levanta exceção e cai no retry de quem
+    chama — nunca entra dado pela metade."""
+    if CURL:
+        proc = subprocess.run(
+            [CURL, "--fail", "--silent", "--show-error", "--compressed",
+             "--max-time", str(timeout), "-A", UA,
+             "-H", f"Accept: {accept}", url],
+            capture_output=True, timeout=timeout + 15)
+        if proc.returncode != 0:
+            raise RuntimeError(
+                f"curl saiu {proc.returncode}: "
+                f"{proc.stderr.decode('utf-8', 'replace').strip()[:200]}")
+        return proc.stdout
+    req = urllib.request.Request(url, headers={
+        "User-Agent": UA, "Accept": accept,
+        "Accept-Encoding": "identity", "Connection": "close"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return _ler_corpo(r)
+
 def get(path, params=None):
     global req_count
     params = dict(params or {})
@@ -48,11 +75,7 @@ def get(path, params=None):
     esperas = (30, 60, 120, 240)  # entre as 5 tentativas: janela total ~8min
     for attempt in range(5):
         try:
-            req = urllib.request.Request(url, headers={
-                "User-Agent": UA, "Accept": "application/json",
-                "Accept-Encoding": "identity", "Connection": "close"})
-            with urllib.request.urlopen(req, timeout=30) as r:
-                corpo = _ler_corpo(r)
+            corpo = _baixar(url, "application/json", timeout=30)
             # Só aceita JSON completo e no formato da API; corpo truncado
             # falha aqui e cai no retry, nunca entra dado pela metade.
             data = json.loads(corpo.decode("utf-8"))
